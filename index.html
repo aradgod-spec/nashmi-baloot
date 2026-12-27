@@ -6,6 +6,9 @@
   <meta name="theme-color" content="#0b2e23" />
   <title>نشمي | حاسبة البلوت والفزعة</title>
   <link href="https://googleapis.com" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com" />
+  <script src="https://unpkg.com"></script>
+  <script src="https://jsdelivr.net"></script>
   <style>
     :root {
       --bg-dark: #071f17;
@@ -20,9 +23,11 @@
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparent; }
     body { background: radial-gradient(circle at top, #114434 0%, var(--bg-dark) 100%); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding-bottom: 85px; }
     .container { width: 100%; max-width: 460px; padding: 14px; }
-    header { text-align: center; margin-bottom: 12px; }
-    header h1 { font-size: 2rem; font-weight: 900; color: var(--gold-light); line-height: 1.1; }
-    header p { font-size: 0.78rem; color: var(--text-muted); }
+    header { text-align: center; margin-bottom: 10px; }
+    header h1 { font-size: 1.9rem; font-weight: 900; color: var(--gold-light); line-height: 1.1; }
+    header p { font-size: 0.76rem; color: var(--text-muted); }
+    .view-section { display: none; }
+    .view-section.active { display: block; }
     .scoreboard { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; margin-bottom: 12px; }
     .score-box { background: var(--card-bg); border: 1.5px solid var(--gold); border-radius: 16px; padding: 12px 8px; text-align: center; box-shadow: 0 6px 18px rgba(0,0,0,0.35); }
     .score-box.winner { background: linear-gradient(145deg, #1b5e47, #0e382b); border-color: #fff; box-shadow: 0 0 20px rgba(212,175,55,0.6); }
@@ -30,8 +35,8 @@
     .score-value { font-size: 2.7rem; font-weight: 900; line-height: 1.1; color: #fff; }
     .target-badge { background: rgba(212,175,55,0.15); border: 1px solid var(--gold); color: var(--gold-light); padding: 6px 8px; border-radius: 12px; font-size: 0.85rem; font-weight: 800; text-align: center; }
     .dealer-card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 14px; padding: 10px 14px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
-    .dealer-info h3 { font-size: 0.92rem; color: var(--gold-light); }
-    .dealer-info span { font-size: 0.85rem; font-weight: 700; }
+    .dealer-info h3 { font-size: 0.9rem; color: var(--gold-light); }
+    .dealer-info span { font-size: 0.84rem; font-weight: 700; }
     .dealer-actions { display: flex; gap: 6px; }
     .btn-small { background: rgba(212,175,55,0.18); border: 1px solid var(--gold); color: var(--gold-light); padding: 5px 10px; border-radius: 10px; font-size: 0.78rem; font-weight: 700; cursor: pointer; }
     .input-section { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 16px; padding: 12px; margin-bottom: 12px; }
@@ -45,111 +50,158 @@
     .btn-primary { background: linear-gradient(135deg, var(--gold), #b89022); color: #071f17; border: none; border-radius: 12px; padding: 10px; font-size: 0.95rem; font-weight: 900; cursor: pointer; }
     .btn-undo { background: #1a4d3d; color: var(--gold-light); border: 1px solid var(--gold); border-radius: 12px; padding: 10px 6px; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
     .btn-reset { background: rgba(217,83,79,0.2); color: #ff9c99; border: 1px solid var(--danger); border-radius: 12px; padding: 10px 6px; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
-    .history-box { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 14px; padding: 10px; max-height: 155px; overflow-y: auto; margin-bottom: 12px; }
+    .history-box { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 14px; padding: 10px; max-height: 145px; overflow-y: auto; margin-bottom: 12px; }
     .history-header { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--text-muted); border-bottom: 1px solid var(--card-border); padding-bottom: 5px; margin-bottom: 6px; }
     .history-row { display: flex; justify-content: space-between; padding: 5px 4px; border-bottom: 1px dashed rgba(255,255,255,0.08); font-size: 0.88rem; }
     .nashmi-banner { background: linear-gradient(135deg, #16523f 0%, #0b2d22 100%); border: 1.5px solid var(--gold); border-radius: 16px; padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
-    .nashmi-banner h2 { font-size: 1.15rem; color: var(--gold-light); }
+    .nashmi-banner h2 { font-size: 1.1rem; color: var(--gold-light); }
     .nashmi-banner p { font-size: 0.78rem; color: var(--text-muted); }
-    .nashmi-icon { font-size: 1.8rem; background: rgba(212,175,55,0.2); padding: 8px 12px; border-radius: 12px; }
-    .bottom-nav { position: fixed; bottom: 0; width: 100%; max-width: 460px; background: #061913; border-top: 1px solid var(--card-border); display: grid; grid-template-columns: repeat(3, 1fr); padding: 8px 0; }
-    .nav-item { text-align: center; color: var(--text-muted); font-size: 0.78rem; font-weight: 700; cursor: pointer; }
+    .nashmi-icon { font-size: 1.7rem; background: rgba(212,175,55,0.2); padding: 8px 12px; border-radius: 12px; }
+    .card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 16px; padding: 14px; margin-bottom: 12px; }
+    .card h3 { color: var(--gold-light); font-size: 1rem; margin-bottom: 8px; }
+    .field-input { width: 100%; background: #071f17; border: 1px solid var(--card-border); border-radius: 10px; padding: 10px; color: #fff; margin-bottom: 8px; text-align: center; font-size: 0.95rem; }
+    #map { height: 260px; width: 100%; border-radius: 14px; border: 1.5px solid var(--gold); margin-top: 10px; z-index: 1; }
+    .member-badge { display: flex; justify-content: space-between; align-items: center; background: #071f17; border: 1px solid var(--card-border); padding: 8px 10px; border-radius: 10px; margin-top: 6px; font-size: 0.85rem; }
+    .bottom-nav { position: fixed; bottom: 0; width: 100%; max-width: 460px; background: #061913; border-top: 1px solid var(--card-border); display: grid; grid-template-columns: repeat(3, 1fr); padding: 9px 0; z-index: 50; }
+    .nav-item { text-align: center; color: var(--text-muted); font-size: 0.8rem; font-weight: 700; cursor: pointer; }
     .nav-item.active { color: var(--gold-light); }
-    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.78); z-index: 100; align-items: center; justify-content: center; padding: 16px; }
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 100; align-items: center; justify-content: center; padding: 16px; }
     .modal.open { display: flex; }
-    .modal-content { background: var(--card-bg); border: 1.5px solid var(--gold); border-radius: 18px; padding: 18px; width: 100%; max-width: 390px; text-align: center; }
-    .modal-content h3 { color: var(--gold-light); margin-bottom: 10px; }
-    .modal-content input { width: 100%; background: #071f17; border: 1px solid var(--card-border); border-radius: 10px; padding: 8px; color: #fff; margin-bottom: 8px; text-align: center; }
+    .modal-content { background: var(--card-bg); border: 2px solid var(--gold); border-radius: 18px; padding: 20px; width: 100%; max-width: 390px; text-align: center; }
+    .ringing { animation: pulse 1s infinite; }
+    @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.03); } 100% { transform: scale(1); } }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
       <h1>نشمي</h1>
-      <p>حاسبة بلوت بدون إنترنت • وفزعة تجمع GPS</p>
+      <p id="headerStatus">حاسبة بلوت بدون إنترنت • وفزعة تجمع GPS</p>
     </header>
 
-    <div class="scoreboard">
-      <div class="score-box" id="boxUs">
-        <div class="score-title">لنا</div>
-        <div class="score-value" id="scoreUs">0</div>
-      </div>
-      <div class="target-badge">الهدف<br>152</div>
-      <div class="score-box" id="boxThem">
-        <div class="score-title">لهم</div>
-        <div class="score-value" id="scoreThem">0</div>
-      </div>
-    </div>
-
-    <div class="dealer-card">
-      <div class="dealer-info">
-        <h3>🃏 دق الولد (الموزّع الحالي)</h3>
-        <span>الدور عند: <strong id="dealerName" style="color:#f3d778;">اللاعب 1</strong></span>
-      </div>
-      <div class="dealer-actions">
-        <button class="btn-small" onclick="nextDealer()">التالي ↻</button>
-        <button class="btn-small" onclick="openPlayersModal()">الأسماء</button>
-      </div>
-    </div>
-
-    <div class="input-section">
-      <div class="inputs-row">
-        <div class="input-group">
-          <label>نقاط لنا</label>
-          <input type="number" id="inputUs" placeholder="0" inputmode="numeric" onfocus="activeInput='inputUs'">
+    <!-- شاشة الحاسبة -->
+    <div id="viewCalc" class="view-section active">
+      <div class="scoreboard">
+        <div class="score-box" id="boxUs">
+          <div class="score-title">لنا</div>
+          <div class="score-value" id="scoreUs">0</div>
         </div>
-        <div class="input-group">
-          <label>نقاط لهم</label>
-          <input type="number" id="inputThem" placeholder="0" inputmode="numeric" onfocus="activeInput='inputThem'">
+        <div class="target-badge">الهدف<br>152</div>
+        <div class="score-box" id="boxThem">
+          <div class="score-title">لهم</div>
+          <div class="score-value" id="scoreThem">0</div>
         </div>
       </div>
 
-      <div class="quick-btns">
-        <button class="quick-btn" onclick="addQuick(16)">+16 صن</button>
-        <button class="quick-btn" onclick="addQuick(26)">+26 حكم</button>
-        <button class="quick-btn" onclick="addQuick(44)">+44 كبوت</button>
-        <button class="quick-btn" onclick="addQuick(2)">+2 سرا</button>
-        <button class="quick-btn" onclick="addQuick(10)">+10 خمسين</button>
-        <button class="quick-btn" onclick="addQuick(20)">+20 مية</button>
+      <div class="dealer-card">
+        <div class="dealer-info">
+          <h3>🃏 دق الولد (الموزّع الحالي)</h3>
+          <span>الدور عند: <strong id="dealerName" style="color:#f3d778;">اللاعب 1</strong></span>
+        </div>
+        <div class="dealer-actions">
+          <button class="btn-small" onclick="nextDealer()">التالي ↻</button>
+          <button class="btn-small" onclick="openPlayersModal()">الأسماء</button>
+        </div>
       </div>
 
-      <div class="action-buttons">
-        <button class="btn-primary" onclick="addRound()">تسجيل الجولة ✓</button>
-        <button class="btn-undo" onclick="undoRound()">تراجع ↶</button>
-        <button class="btn-reset" onclick="resetGame()">صكة جديدة</button>
+      <div class="input-section">
+        <div class="inputs-row">
+          <div class="input-group">
+            <label>نقاط لنا</label>
+            <input type="number" id="inputUs" placeholder="0" inputmode="numeric" onfocus="activeInput='inputUs'">
+          </div>
+          <div class="input-group">
+            <label>نقاط لهم</label>
+            <input type="number" id="inputThem" placeholder="0" inputmode="numeric" onfocus="activeInput='inputThem'">
+          </div>
+        </div>
+
+        <div class="quick-btns">
+          <button class="quick-btn" onclick="addQuick(16)">+16 صن</button>
+          <button class="quick-btn" onclick="addQuick(26)">+26 حكم</button>
+          <button class="quick-btn" onclick="addQuick(44)">+44 كبوت</button>
+          <button class="quick-btn" onclick="addQuick(2)">+2 سرا</button>
+          <button class="quick-btn" onclick="addQuick(10)">+10 خمسين</button>
+          <button class="quick-btn" onclick="addQuick(20)">+20 مية</button>
+        </div>
+
+        <div class="action-buttons">
+          <button class="btn-primary" onclick="addRound()">تسجيل الجولة ✓</button>
+          <button class="btn-undo" onclick="undoRound()">تراجع ↶</button>
+          <button class="btn-reset" onclick="resetGame()">صكة جديدة</button>
+        </div>
+      </div>
+
+      <div class="history-box">
+        <div class="history-header">
+          <span>سجل الجولات</span>
+          <span id="roundCount">0 جولات</span>
+        </div>
+        <div id="historyList"></div>
+      </div>
+
+      <div class="nashmi-banner" onclick="switchTab('nashmi')">
+        <div>
+          <h2>📍 نداء نشمي (فزعة بلوت)</h2>
+          <p id="bannerGroupText">ادخل مجموعتك واجمع ربعك على الخريطة</p>
+        </div>
+        <div class="nashmi-icon">🔔</div>
       </div>
     </div>
 
-    <div class="history-box">
-      <div class="history-header">
-        <span>سجل الجولات</span>
-        <span id="roundCount">0 جولات</span>
+    <!-- شاشة خريطة وقروب نشمي -->
+    <div id="viewNashmi" class="view-section">
+      <div class="card" id="joinBox">
+        <h3>👥 انضم لمجموعتك الخاصة</h3>
+        <p style="font-size:0.8rem; color:#9ec2b5; margin-bottom:10px;">كل مجموعة لها رمز خاص، فلا تصل الفزعة والخريطة إلا لربعك فقط.</p>
+        <input type="text" id="myNameInput" class="field-input" placeholder="اكتب اسمك (مثلاً: أبو فهد)">
+        <input type="text" id="groupCodeInput" class="field-input" placeholder="رمز المجموعة (مثلاً: SHALAH1)" style="text-transform:uppercase;">
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <button class="btn-primary" onclick="joinGroup()">دخول المجموعة ✓</button>
+          <button class="btn-undo" onclick="generateRandomCode()">توليد رمز جديد 🎲</button>
+        </div>
       </div>
-      <div id="historyList"></div>
-    </div>
 
-    <div class="nashmi-banner" onclick="openNashmiModal()">
-      <div>
-        <h2>📍 نداء نشمي (فزعة بلوت)</h2>
-        <p>أنشئ مجموعة خاصة واجمع ربعك على الخريطة</p>
+      <div class="card" id="activeGroupBox" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <div>
+            <h3 style="margin:0;">قروب: <span id="displayGroupCode" style="color:#fff;"></span></h3>
+            <span style="font-size:0.78rem; color:#9ec2b5;">اللاعب: <strong id="displayMyName"></strong></span>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button class="btn-small" onclick="shareGroupLink()">مشاركة الرابط 📤</button>
+            <button class="btn-small" style="border-color:#d9534f; color:#ff9c99;" onclick="leaveGroup()">خروج</button>
+          </div>
+        </div>
+
+        <button class="btn-primary" style="width:100%; font-size:1.05rem; padding:12px; margin-bottom:8px;" onclick="sendFazaa()">
+          🚨 أطلق نداء فزعة نشمي (موقعي الحالي)
+        </button>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.82rem; color:#9ec2b5; padding:4px 0;">
+          <span>🔔 صوت الإنذار عند وصول فزعة:</span>
+          <button class="btn-small" id="alarmToggleBtn" onclick="toggleAlarm()">مفعّل (اختبار الصوت)</button>
+        </div>
+
+        <div id="map"></div>
+        <div id="liveMembersList" style="margin-top:10px;"></div>
       </div>
-      <div class="nashmi-icon">🔔</div>
     </div>
   </div>
 
   <div class="bottom-nav">
-    <div class="nav-item active" onclick="closeModals()">🧮 الحاسبة</div>
-    <div class="nav-item" onclick="openNashmiModal()">🗺️ خريطة نشمي</div>
+    <div class="nav-item active" id="navCalc" onclick="switchTab('calc')">🧮 الحاسبة</div>
+    <div class="nav-item" id="navNashmi" onclick="switchTab('nashmi')">🗺️ خريطة نشمي</div>
     <div class="nav-item" onclick="openPlayersModal()">👥 اللاعبون</div>
   </div>
 
   <div class="modal" id="playersModal">
     <div class="modal-content">
-      <h3>ترتيب الجلوس (دق الولد)</h3>
-      <input type="text" id="p0" placeholder="اللاعب 1">
-      <input type="text" id="p1" placeholder="اللاعب 2">
-      <input type="text" id="p2" placeholder="اللاعب 3">
-      <input type="text" id="p3" placeholder="اللاعب 4">
+      <h3 style="color:#f3d778; margin-bottom:10px;">ترتيب الجلوس (دق الولد)</h3>
+      <input type="text" id="p0" class="field-input" placeholder="اللاعب 1">
+      <input type="text" id="p1" class="field-input" placeholder="اللاعب 2">
+      <input type="text" id="p2" class="field-input" placeholder="اللاعب 3">
+      <input type="text" id="p3" class="field-input" placeholder="اللاعب 4">
       <div style="display:flex; gap:8px; margin-top:8px;">
         <button class="btn-primary" style="flex:1;" onclick="savePlayers()">حفظ الأسماء</button>
         <button class="btn-undo" onclick="closeModals()">إغلاق</button>
@@ -157,28 +209,39 @@
     </div>
   </div>
 
-  <div class="modal" id="nashmiModal">
-    <div class="modal-content">
-      <h3>📍 قروبات وخريطة نشمي</h3>
-      <p style="font-size:0.85rem; color:#9ec2b5; margin-bottom:12px;">الحاسبة تعمل الآن بدون إنترنت بالكامل. في الخطوة القادمة سنربط هذا القسم بقاعدة البيانات الحية لتفعيل القروبات الخاصة، الرنين، والخريطة المباشرة.</p>
-      <button class="btn-primary" style="width:100%;" onclick="closeModals()">فهمت، رجوع للحاسبة</button>
+  <!-- نافذة الرنين واستقبال الفزعة -->
+  <div class="modal" id="incomingModal">
+    <div class="modal-content ringing">
+      <div style="font-size:3rem; margin-bottom:6px;">🚨🔔</div>
+      <h2 style="color:#f3d778; margin-bottom:6px;">فزعة بلوت من نشمي!</h2>
+      <p id="incomingText" style="font-size:1rem; margin-bottom:14px; color:#fff;"></p>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <button class="btn-primary" onclick="acceptFazaa()">فزعة! جايكم 🚗</button>
+        <button class="btn-reset" onclick="declineFazaa()">مشغول حالياً ✖</button>
+      </div>
     </div>
   </div>
-
   <script>
+    const SUPABASE_URL = 'https://supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_8jJNC64B5MqfUPoF62nDFw_-FNjqJJg';
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
     let state = JSON.parse(localStorage.getItem('nashmi_baloot_state')) || {
       rounds: [],
       players: ['اللاعب 1', 'اللاعب 2', 'اللاعب 3', 'اللاعب 4'],
       dealerIndex: 0
     };
     let activeInput = 'inputUs';
+    let myId = localStorage.getItem('nashmi_uid') || ('u_' + Math.random().toString(36).substr(2, 8));
+    localStorage.setItem('nashmi_uid', myId);
+
+    let groupCode = localStorage.getItem('nashmi_group') || '';
+    let myName = localStorage.getItem('nashmi_name') || '';
+    let alarmEnabled = localStorage.getItem('nashmi_alarm') !== 'off';
+    let channel = null, map = null, markers = {}, sessionHost = null, activeCall = null, gpsWatchId = null, alarmTimer = null;
 
     function saveState() { localStorage.setItem('nashmi_baloot_state', JSON.stringify(state)); }
-
-    function addQuick(val) {
-      const el = document.getElementById(activeInput);
-      el.value = (parseInt(el.value) || 0) + val;
-    }
+    function addQuick(val) { const el = document.getElementById(activeInput); el.value = (parseInt(el.value) || 0) + val; }
 
     function addRound() {
       const usVal = parseInt(document.getElementById('inputUs').value) || 0;
@@ -189,47 +252,33 @@
       document.getElementById('inputUs').value = '';
       document.getElementById('inputThem').value = '';
       activeInput = 'inputUs';
-      saveState();
-      render();
+      saveState(); render();
     }
 
     function undoRound() {
       if (state.rounds.length === 0) return;
       state.rounds.pop();
       state.dealerIndex = (state.dealerIndex - 1 + 4) % 4;
-      saveState();
-      render();
+      saveState(); render();
     }
 
-    function nextDealer() {
-      state.dealerIndex = (state.dealerIndex + 1) % 4;
-      saveState();
-      render();
-    }
-
+    function nextDealer() { state.dealerIndex = (state.dealerIndex + 1) % 4; saveState(); render(); }
     function resetGame() {
       if (state.rounds.length > 0 && !confirm('هل تريد بدء صكة جديدة وتصفير النقاط؟')) return;
-      state.rounds = [];
-      saveState();
-      render();
+      state.rounds = []; saveState(); render();
     }
 
     function openPlayersModal() {
       state.players.forEach((name, i) => { document.getElementById('p' + i).value = name; });
       document.getElementById('playersModal').classList.add('open');
     }
-
-    function openNashmiModal() { document.getElementById('nashmiModal').classList.add('open'); }
     function closeModals() { document.querySelectorAll('.modal').forEach(m => m.classList.remove('open')); }
-
     function savePlayers() {
       for (let i = 0; i < 4; i++) {
         const val = document.getElementById('p' + i).value.trim();
         if (val) state.players[i] = val;
       }
-      saveState();
-      closeModals();
-      render();
+      saveState(); closeModals(); render();
     }
 
     function render() {
@@ -239,19 +288,141 @@
       document.getElementById('scoreThem').textContent = totalThem;
       document.getElementById('dealerName').textContent = state.players[state.dealerIndex];
       document.getElementById('roundCount').textContent = state.rounds.length + ' جولات';
-
       document.getElementById('boxUs').classList.toggle('winner', totalUs >= 152 && totalUs > totalThem);
       document.getElementById('boxThem').classList.toggle('winner', totalThem >= 152 && totalThem > totalUs);
-
       const list = document.getElementById('historyList');
-      if (state.rounds.length === 0) {
-        list.innerHTML = '<div style="text-align:center; color:#9ec2b5; font-size:0.82rem; padding:12px;">لا توجد جولات مسجلة بعد</div>';
+      list.innerHTML = state.rounds.length === 0
+        ? '<div style="text-align:center; color:#9ec2b5; font-size:0.82rem; padding:12px;">لا توجد جولات مسجلة بعد</div>'
+        : state.rounds.map((r, idx) => `<div class="history-row"><span style="color:#9ec2b5;">الجولة ${idx + 1}</span><span><strong style="color:#f3d778;">لنا +${r.us}</strong> | <strong>لهم +${r.them}</strong></span></div>`).reverse().join('');
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.view-section').forEach(v => v.classList.remove('active'));
+      document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+      if (tab === 'calc') {
+        document.getElementById('viewCalc').classList.add('active');
+        document.getElementById('navCalc').classList.add('active');
       } else {
-        list.innerHTML = state.rounds.map((r, idx) => `<div class="history-row"><span style="color:#9ec2b5;">الجولة ${idx + 1}</span><span><strong style="color:#f3d778;">لنا +${r.us}</strong> | <strong>لهم +${r.them}</strong></span></div>`).reverse().join('');
+        document.getElementById('viewNashmi').classList.add('active');
+        document.getElementById('navNashmi').classList.add('active');
+        if (map) setTimeout(() => map.invalidateSize(), 200);
       }
     }
 
-    render();
-  </script>
-</body>
-</html>
+    function playRingtoneOnce() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        [0, 0.25, 0.5].forEach((delay, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.value = idx === 2 ? 980 : 780;
+          gain.gain.setValueAtTime(0.35, ctx.currentTime + delay);
+          gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + delay + 0.2);
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + delay); osc.stop(ctx.currentTime + delay + 0.21);
+        });
+        if (navigator.vibrate) navigator.vibrate([400, 200, 400]);
+      } catch (e) {}
+    }
+
+    function startAlarmLoop() {
+      if (!alarmEnabled) return;
+      playRingtoneOnce();
+      clearInterval(alarmTimer);
+      alarmTimer = setInterval(playRingtoneOnce, 1800);
+    }
+
+    function stopAlarmLoop() { clearInterval(alarmTimer); }
+
+    function toggleAlarm() {
+      alarmEnabled = !alarmEnabled;
+      localStorage.setItem('nashmi_alarm', alarmEnabled ? 'on' : 'off');
+      document.getElementById('alarmToggleBtn').textContent = alarmEnabled ? 'مفعّل (اختبار الصوت)' : 'مكتوم 🔇';
+      if (alarmEnabled) playRingtoneOnce();
+    }
+
+    function generateRandomCode() {
+      document.getElementById('groupCodeInput').value = 'BLT' + Math.floor(100 + Math.random() * 900);
+    }
+
+    function joinGroup() {
+      const name = document.getElementById('myNameInput').value.trim();
+      const code = document.getElementById('groupCodeInput').value.trim().toUpperCase();
+      if (!name || !code) return alert('الرجاء كتابة اسمك ورمز المجموعة');
+      myName = name; groupCode = code;
+      localStorage.setItem('nashmi_name', myName);
+      localStorage.setItem('nashmi_group', groupCode);
+      initGroupRoom();
+    }
+
+    function leaveGroup() {
+      if (channel) sb.removeChannel(channel);
+      if (gpsWatchId) navigator.geolocation.clearWatch(gpsWatchId);
+      localStorage.removeItem('nashmi_group');
+      groupCode = '';
+      document.getElementById('joinBox').style.display = 'block';
+      document.getElementById('activeGroupBox').style.display = 'none';
+      document.getElementById('bannerGroupText').textContent = 'ادخل مجموعتك واجمع ربعك على الخريطة';
+    }
+
+    function shareGroupLink() {
+      const url = window.location.origin + '?g=' + encodeURIComponent(groupCode);
+      const text = `يا نشمي! انضم لقروب البلوت (${groupCode}) على الرابط:\n${url}`;
+      if (navigator.share) navigator.share({ title: 'فزعة بلوت نشمي', text, url });
+      else { navigator.clipboard.writeText(text); alert('تم نسخ رابط الدعوة لمشاركته في الواتساب!'); }
+    }
+
+    function initMap() {
+      if (map) return;
+      map = L.map('map').setView([24.4672, 39.6111], 13);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OSM' }).addTo(map);
+    }
+
+    function calcDistance(lat1, lon1, lat2, lon2) {
+      const R = 6371e3, p1 = lat1 * Math.PI/180, p2 = lat2 * Math.PI/180;
+      const dp = (lat2-lat1)*Math.PI/180, dl = (lon2-lon1)*Math.PI/180;
+      const a = Math.sin(dp/2)**2 + Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2;
+      const d = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+      return d < 1000 ? Math.round(d) + ' متر' : (d/1000).toFixed(1) + ' كم';
+    }
+
+    function updateMarker(id, name, lat, lng, isHost) {
+      initMap();
+      let label = isHost ? `🏆 مكان الجلسة (${name})` : `🚗 ${name}`;
+      if (!isHost && sessionHost) label += ` • يبعد ${calcDistance(lat, lng, sessionHost.lat, sessionHost.lng)}`;
+      if (markers[id]) {
+        markers[id].setLatLng([lat, lng]).setPopupContent(label);
+      } else {
+        markers[id] = L.marker([lat, lng]).addTo(map).bindPopup(label).openPopup();
+      }
+      if (isHost) { sessionHost = { lat, lng }; map.setView([lat, lng], 14); }
+      updateMembersUI(id, name, label);
+    }
+
+    const membersInfo = {};
+    function updateMembersUI(id, name, label) {
+      membersInfo[id] = label;
+      document.getElementById('liveMembersList').innerHTML = Object.values(membersInfo)
+        .map(txt => `<div class="member-badge"><span>${txt}</span><span style="color:#f3d778;">متصل ●</span></div>`).join('');
+    }
+
+    function initGroupRoom() {
+      document.getElementById('joinBox').style.display = 'none';
+      document.getElementById('activeGroupBox').style.display = 'block';
+      document.getElementById('displayGroupCode').textContent = groupCode;
+      document.getElementById('displayMyName').textContent = myName;
+      document.getElementById('bannerGroupText').textContent = `متصل بقروب (${groupCode}) • اضغط لفتح الخريطة`;
+      document.getElementById('alarmToggleBtn').textContent = alarmEnabled ? 'مفعّل (اختبار الصوت)' : 'مكتوم 🔇';
+      initMap();
+
+      if (channel) sb.removeChannel(channel);
+      channel = sb.channel('nashmi-room-' + groupCode, { config: { broadcast: { self: true } } });
+
+      channel
+        .on('broadcast', { event: 'fazaa_call' }, ({ payload }) => {
+          updateMarker(payload.id, payload.name, payload.lat, payload.lng, true);
+          if (payload.id !== myId) {
+            activeCall = payload;
+            document.getElementById('incomingText').textContent = `أخوك (${payload.name}) يطلب فزعة بلوت في موقعه الآن!`;
+            document.getElementById('incomingModal').classList.add('open');
