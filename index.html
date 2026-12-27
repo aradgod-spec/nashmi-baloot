@@ -617,12 +617,19 @@
     }
 
     async function setupPeerConnection(targetId) {
+      const audio = document.getElementById('remoteAudio');
+      const remoteStream = new MediaStream();
+      audio.srcObject = remoteStream;
+      audio.muted = false;
+      audio.volume = 1.0;
+      audio.play().catch(() => {});
+
       localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false });
       pc = new RTCPeerConnection(rtcConfig);
       localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
       pc.ontrack = (e) => {
-        const audio = document.getElementById('remoteAudio');
-        audio.srcObject = e.streams[0]; audio.play().catch(() => {});
+        e.streams[0].getAudioTracks().forEach(t => remoteStream.addTrack(t));
+        audio.play().catch(() => {});
         document.getElementById('callStatusText').textContent = 'متصل الآن 🔊';
       };
       pc.onicecandidate = (e) => { if (e.candidate && channel) channel.send({ type: 'broadcast', event: 'voice_ice', payload: { to: targetId, candidate: e.candidate } }); };
