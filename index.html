@@ -5,6 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0b2e23" />
   <title>نشمي | حاسبة البلوت والفزعة</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="نشمي">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#071f17">
+<link id="app-icon" rel="icon" type="image/png">
+<link id="apple-icon" rel="apple-touch-icon" sizes="180x180">
+<link id="app-manifest" rel="manifest">
+
   <style>
     :root {
       --bg-dark: #071f17;
@@ -237,6 +246,72 @@
         document.head.appendChild(s);
       });
     }
+(function() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+
+  // الخلفية الخضراء الداكنة والإطار الذهبي
+  ctx.fillStyle = '#071f17';
+  ctx.fillRect(0, 0, 512, 512);
+  ctx.strokeStyle = '#d4af37';
+  ctx.lineWidth = 20;
+  ctx.strokeRect(24, 24, 464, 464);
+
+  // دالة رسم ورقة باصرة مائلة
+  function drawCard(x, y, angle, rank, suit) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.fillStyle = '#0e382b';
+    ctx.strokeStyle = '#d4af37';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.roundRect(-75, -110, 150, 220, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#d4af37';
+    ctx.font = 'bold 34px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(rank, -58, -68);
+    ctx.font = '32px sans-serif';
+    ctx.fillText(suit, -58, -34);
+    ctx.restore();
+  }
+
+  // رسم 3 أوراق لعب خلف الاسم
+  drawCard(185, 235, -0.32, 'A', '♦');
+  drawCard(256, 220, 0, 'A', '♥');
+  drawCard(327, 235, 0.32, 'A', '♠');
+
+  // كتابة كلمة "نشمي" في المنتصف بظل بارز
+  ctx.save();
+  ctx.shadowColor = '#071f17';
+  ctx.shadowBlur = 18;
+  ctx.fillStyle = '#f3d778';
+  ctx.font = 'bold 145px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+    ctx.fillText('\u0646\u0634\u0645\u064a', 256, 285);
+  ctx.restore();
+
+  const iconUrl = c.toDataURL('image/png');
+  document.getElementById('app-icon').href = iconUrl;
+  document.getElementById('apple-icon').href = iconUrl;
+
+  const manifest = {
+    name: 'نشمي | حاسبة البلوت والفزعة',
+    short_name: 'نشمي',
+    start_url: '.',
+    display: 'standalone',
+    background_color: '#071f17',
+    theme_color: '#071f17',
+    icons: [{ src: iconUrl, sizes: '512x512', type: 'image/png' }]
+  };
+  const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+  document.getElementById('app-manifest').href = URL.createObjectURL(blob);
+})();
 
     let state = JSON.parse(localStorage.getItem('nashmi_baloot_state')) || {
       rounds: [],
