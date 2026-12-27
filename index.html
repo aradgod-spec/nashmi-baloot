@@ -570,6 +570,45 @@
       if (groupCode && myName) initGroupRoom();
     })();
   </script>
+<script>
+(function() {
+  const SUPABASE_URL = 'https://supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_8jJNC64B5MqfUPoF62nDFw_-FNjqJJg';
+
+  const today = new Date().toISOString().split('T')[0];
+  if (localStorage.getItem('nashmi_visited') !== today) {
+    fetch(`${SUPABASE_URL}/rest/v1/rpc/record_nashmi_visit`, {
+      method: 'POST',
+      headers: {
+        'apikey': SUPABASE_KEY,
+        'Content-Type': 'application/json'
+      }
+    }).then(() => localStorage.setItem('nashmi_visited', today));
+  }
+
+  let taps = 0, timer;
+  document.addEventListener('click', async (e) => {
+    const txt = (e.target.innerText || '').trim();
+    if (txt.includes('\u0646\u0634\u0645\u064a')) {
+      taps++;
+      clearTimeout(timer);
+      timer = setTimeout(() => taps = 0, 1500);
+      if (taps === 5) {
+        taps = 0;
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/nashmi_visits?select=*&order=visit_date.desc&limit=14`, {
+          headers: { 'apikey': SUPABASE_KEY }
+        });
+        const data = await res.json();
+        const total = data.reduce((sum, row) => sum + row.count, 0);
+        const details = data.map(r => `${r.visit_date} : ${r.count}`).join('\n');
+        alert(`\u0625\u062d\u0635\u0627\u0626\u064a\u0627\u062a \u0646\u0634\u0645\u064a:\n\n\u0627\u0644\u0625\u062c\u0645\u0627\u0644\u064a (\u0622\u062e\u0631 14 \u064a\u0648\u0645): ${total}\n------------------\n${details}`);
+      }
+    }
+  });
+})();
+</script>
+
+
 </body>
 </html>
 
