@@ -66,7 +66,11 @@
     .card h3 { color: var(--gold-light); font-size: 1rem; margin-bottom: 8px; }
     .field-input { width: 100%; background: #071f17; border: 1px solid var(--card-border); border-radius: 10px; padding: 10px; color: #fff; margin-bottom: 8px; text-align: center; font-size: 0.95rem; }
     #map { height: 260px; width: 100%; border-radius: 14px; border: 1.5px solid var(--gold); margin-top: 10px; z-index: 1; }
-    .member-badge { display: flex; justify-content: space-between; align-items: center; background: #071f17; border: 1px solid var(--card-border); padding: 8px 10px; border-radius: 10px; margin-top: 6px; font-size: 0.85rem; }
+        .member-badge { display: flex; justify-content: space-between; align-items: center; background: #071f17; border: 1px solid var(--card-border); padding: 8px 10px; border-radius: 10px; margin-top: 6px; font-size: 0.85rem; gap: 8px; }
+    .btn-call { background: linear-gradient(135deg, #1f8a5b, #146340); border: 1px solid #4be39e; color: #fff; padding: 5px 10px; border-radius: 9px; font-size: 0.78rem; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+    .active-call-bar { display: none; position: sticky; top: 8px; z-index: 90; background: linear-gradient(135deg, #164b3a, #08241b); border: 2px solid #4be39e; border-radius: 14px; padding: 10px 12px; margin-bottom: 12px; justify-content: space-between; align-items: center; box-shadow: 0 8px 20px rgba(0,0,0,0.6); }
+    .active-call-bar.show { display: flex; }
+    .call-dot { width: 10px; height: 10px; background: #4be39e; border-radius: 50%; display: inline-block; margin-left: 6px; animation: pulse 1s infinite; }
     .bottom-nav { position: fixed; bottom: 0; width: 100%; max-width: 460px; background: #061913; border-top: 1px solid var(--card-border); display: grid; grid-template-columns: repeat(3, 1fr); padding: 9px 0; z-index: 50; }
     .nav-item { text-align: center; color: var(--text-muted); font-size: 0.8rem; font-weight: 700; cursor: pointer; }
     .nav-item.active { color: var(--gold-light); }
@@ -83,7 +87,16 @@
       <h1>نشمي</h1>
       <p id="headerStatus">حاسبة بلوت بدون إنترنت • وفزعة تجمع GPS</p>
     </header>
-
+    <div class="active-call-bar" id="activeCallBar">
+      <div>
+        <div style="font-size:0.88rem; font-weight:800; color:#fff;"><span class="call-dot"></span><span id="callStatusText">متصل صوتياً...</span></div>
+        <div style="font-size:0.74rem; color:#9ec2b5;" id="callPeerName"></div>
+      </div>
+      <div style="display:flex; gap:6px;">
+        <button class="btn-small" id="muteBtn" onclick="toggleMicMute()">🎤 مفتوح</button>
+        <button class="btn-small" style="background:rgba(217,83,79,0.3); border-color:#d9534f; color:#ff9c99;" onclick="hangupVoiceCall(true)">إنهاء 🔴</button>
+      </div>
+    </div>
     <div id="viewCalc" class="view-section active">
       <div class="scoreboard">
         <div class="score-box" id="boxUs">
@@ -223,6 +236,18 @@
       </div>
     </div>
   </div>
+  <div class="modal" id="voiceCallModal">
+    <div class="modal-content ringing">
+      <div style="font-size:3rem; margin-bottom:6px;">📞🔊</div>
+      <h2 style="color:#4be39e; margin-bottom:6px;">مكالمة صوتية واردة</h2>
+      <p id="callerNameText" style="font-size:1rem; margin-bottom:14px; color:#fff;"></p>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <button class="btn-primary" style="background:linear-gradient(135deg,#28a745,#1e7e34); color:#fff;" onclick="acceptVoiceCall()">رد 🟢</button>
+        <button class="btn-reset" onclick="rejectVoiceCall()">رفض 🔴</button>
+      </div>
+    </div>
+  </div>
+  <audio id="remoteAudio" autoplay playsinline></audio>
   <script>
     const proto = 'https:' + '//';
     const cdnHost = proto + 'cdn.jsdelivr.' + 'net/npm/';
@@ -488,11 +513,42 @@
       updateMembersUI(id, label);
     }
 
+      let pc = null, localStream = null, currentPeerId = null, currentPeerName = '', isMuted = false, callRingTimer = null;
+        const rtcConfig = { iceServers: [{ urls: 'stun:' + 'stun.l.google.' + 'com:19302' }] };
     const membersInfo = {};
-    function updateMembersUI(id, label) {
-      membersInfo[id] = label;
-      document.getElementById('liveMembersList').innerHTML = Object.values(membersInfo)
-        .map(txt => `<div class="member-badge"><span>${txt}</span><span style="color:#f3d778;">متصل ●</span></div>`).join('');
+
+    function playPhoneRingOnce() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        [0, 0.45].forEach(delay => {
+          const osc = ctx.createOscillator(), gain = ctx.createGain();
+          osc.type = 'sine'; osc.frequency.value = 520;
+          gain.gain.setValueAtTime(0.3, ctx.currentTime + delay);
+          gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + delay + 0.35);
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + delay); osc.stop(ctx.currentTime + delay + 0.36);
+        });
+        if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+      } catch (e) {}
+    }
+
+    function startPhoneRingLoop() { playPhoneRingOnce(); clearInterval(callRingTimer); callRingTimer = setInterval(playPhoneRingOnce, 2000); }
+    function stopPhoneRingLoop() { clearInterval(callRingTimer); }
+
+    function renderMembersList() {
+      const entries = Object.entries(membersInfo);
+      document.getElementById('liveMembersList').innerHTML = entries.map(([id, m]) => {
+        const callBtn = id !== myId
+          ? `<button class="btn-call" onclick="startVoiceCall('${id}', '${m.name.replace(/'/g, "\\'")}')">📞 اتصال</button>`
+          : `<span style="color:#f3d778; font-size:0.78rem;">أنت ●</span>`;
+        return `<div class="member-badge"><span>${m.label}</span>${callBtn}</div>`;
+      }).join('');
+    }
+
+    function updateMembersUI(id, label, name = '') {
+      const cleanName = name || (membersInfo[id] ? membersInfo[id].name : label.replace(/^[^\s]+\s/, ''));
+      membersInfo[id] = { name: cleanName, label };
+      renderMembersList();
     }
 
     function initGroupRoom() {
@@ -504,11 +560,18 @@
       document.getElementById('bannerGroupText').textContent = `متصل بقروب (${groupCode}) • اضغط لفتح الخريطة`;
       document.getElementById('alarmToggleBtn').textContent = alarmEnabled ? 'مفعّل (اختبار الصوت)' : 'مكتوم 🔇';
       initMap();
+      updateMembersUI(myId, `👤 ${myName}`, myName);
 
       if (channel) sb.removeChannel(channel);
-      channel = sb.channel('nashmi-room-' + groupCode, { config: { broadcast: { self: true } } });
+      channel = sb.channel('nashmi-room-' + groupCode, { config: { broadcast: { self: true }, presence: { key: myId } } });
 
       channel
+        .on('presence', { event: 'sync' }, () => {
+          const st = channel.presenceState();
+          Object.keys(st).forEach(uid => {
+            if (st[uid][0] && !membersInfo[uid]) updateMembersUI(uid, `👤 ${st[uid][0].name}`, st[uid][0].name);
+          });
+        })
         .on('broadcast', { event: 'fazaa_call' }, ({ payload }) => {
           updateMarker(payload.id, payload.name, payload.lat, payload.lng, true);
           if (payload.id !== myId) {
@@ -520,9 +583,99 @@
         .on('broadcast', { event: 'player_move' }, ({ payload }) => {
           updateMarker(payload.id, payload.name, payload.lat, payload.lng, false);
         })
-        .subscribe();
+        .on('broadcast', { event: 'voice_ring' }, ({ payload }) => {
+          if (payload.to !== myId) return;
+          if (pc) return channel.send({ type: 'broadcast', event: 'voice_busy', payload: { to: payload.from, fromName: myName } });
+          currentPeerId = payload.from; currentPeerName = payload.fromName;
+          document.getElementById('callerNameText').textContent = `أخوك (${payload.fromName}) يتصل بك صوتياً...`;
+          document.getElementById('voiceCallModal').classList.add('open');
+          startPhoneRingLoop();
+        })
+        .on('broadcast', { event: 'voice_busy' }, ({ payload }) => {
+          if (payload.to === myId) { alert(`${payload.fromName} مشغول في مكالمة أخرى.`); hangupVoiceCall(false); }
+        })
+        .on('broadcast', { event: 'voice_reject' }, ({ payload }) => {
+          if (payload.to === myId) { alert(`اعتذر (${payload.fromName}) عن الرد.`); hangupVoiceCall(false); }
+        })
+        .on('broadcast', { event: 'voice_offer' }, async ({ payload }) => {
+          if (payload.to !== myId || !pc) return;
+          await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          channel.send({ type: 'broadcast', event: 'voice_answer', payload: { to: payload.from, sdp: answer } });
+        })
+        .on('broadcast', { event: 'voice_answer' }, async ({ payload }) => {
+          if (payload.to !== myId || !pc) return;
+          await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+          document.getElementById('callStatusText').textContent = 'متصل الآن 🔊';
+        })
+        .on('broadcast', { event: 'voice_ice' }, async ({ payload }) => {
+          if (payload.to === myId && pc && payload.candidate) try { await pc.addIceCandidate(new RTCIceCandidate(payload.candidate)); } catch (e) {}
+        })
+        .on('broadcast', { event: 'voice_hangup' }, ({ payload }) => { if (payload.to === myId) hangupVoiceCall(false); })
+        .subscribe(async (status) => { if (status === 'SUBSCRIBED') await channel.track({ name: myName }); });
     }
 
+    async function setupPeerConnection(targetId) {
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false });
+      pc = new RTCPeerConnection(rtcConfig);
+      localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+      pc.ontrack = (e) => {
+        const audio = document.getElementById('remoteAudio');
+        audio.srcObject = e.streams[0]; audio.play().catch(() => {});
+        document.getElementById('callStatusText').textContent = 'متصل الآن 🔊';
+      };
+      pc.onicecandidate = (e) => { if (e.candidate && channel) channel.send({ type: 'broadcast', event: 'voice_ice', payload: { to: targetId, candidate: e.candidate } }); };
+      pc.onconnectionstatechange = () => { if (['disconnected', 'failed', 'closed'].includes(pc.connectionState)) hangupVoiceCall(false); };
+    }
+
+    async function startVoiceCall(targetId, targetName) {
+      if (!channel || !confirm(`هل تريد الاتصال صوتياً بـ (${targetName}) وفتح المايكروفون؟`)) return;
+      try {
+        currentPeerId = targetId; currentPeerName = targetName;
+        await setupPeerConnection(targetId);
+        document.getElementById('callStatusText').textContent = 'جاري الرنين... 📞';
+        document.getElementById('callPeerName').textContent = `مع: ${targetName}`;
+        document.getElementById('activeCallBar').classList.add('show');
+        channel.send({ type: 'broadcast', event: 'voice_ring', payload: { to: targetId, from: myId, fromName: myName } });
+      } catch (e) { alert('يرجى السماح بصلاحية المايكروفون.'); hangupVoiceCall(false); }
+    }
+
+    async function acceptVoiceCall() {
+      stopPhoneRingLoop(); document.getElementById('voiceCallModal').classList.remove('open');
+      try {
+        await setupPeerConnection(currentPeerId);
+        document.getElementById('callStatusText').textContent = 'جاري الربط...';
+        document.getElementById('callPeerName').textContent = `مع: ${currentPeerName}`;
+        document.getElementById('activeCallBar').classList.add('show');
+        const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+        channel.send({ type: 'broadcast', event: 'voice_offer', payload: { to: currentPeerId, from: myId, sdp: offer } });
+      } catch (e) { alert('تعذر فتح المايكروفون.'); rejectVoiceCall(); }
+    }
+
+    function rejectVoiceCall() {
+      stopPhoneRingLoop(); document.getElementById('voiceCallModal').classList.remove('open');
+      if (channel && currentPeerId) channel.send({ type: 'broadcast', event: 'voice_reject', payload: { to: currentPeerId, fromName: myName } });
+      currentPeerId = null; currentPeerName = '';
+    }
+
+    function toggleMicMute() {
+      if (!localStream) return;
+      isMuted = !isMuted;
+      localStream.getAudioTracks().forEach(t => t.enabled = !isMuted);
+      document.getElementById('muteBtn').textContent = isMuted ? '🔇 مكتوم' : '🎤 مفتوح';
+    }
+
+    function hangupVoiceCall(notifyPeer) {
+      stopPhoneRingLoop(); document.getElementById('voiceCallModal').classList.remove('open');
+      document.getElementById('activeCallBar').classList.remove('show');
+      if (notifyPeer && channel && currentPeerId) channel.send({ type: 'broadcast', event: 'voice_hangup', payload: { to: currentPeerId } });
+      if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+      if (pc) { pc.close(); pc = null; }
+      isMuted = false; document.getElementById('muteBtn').textContent = '🎤 مفتوح';
+      currentPeerId = null; currentPeerName = '';
+    }
+  
     function sendFazaa() {
       if (!navigator.geolocation) return alert('متصفحك لا يدعم GPS');
       playRingtoneOnce();
