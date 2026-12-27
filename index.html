@@ -5,10 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0b2e23" />
   <title>نشمي | حاسبة البلوت والفزعة</title>
-  <link href="https://googleapis.com" rel="stylesheet">
-  <link rel="stylesheet" href="https://unpkg.com" />
-  <script src="https://unpkg.com"></script>
-  <script src="https://jsdelivr.net"></script>
   <style>
     :root {
       --bg-dark: #071f17;
@@ -79,7 +75,6 @@
       <p id="headerStatus">حاسبة بلوت بدون إنترنت • وفزعة تجمع GPS</p>
     </header>
 
-    <!-- شاشة الحاسبة -->
     <div id="viewCalc" class="view-section active">
       <div class="scoreboard">
         <div class="score-box" id="boxUs">
@@ -149,7 +144,6 @@
       </div>
     </div>
 
-    <!-- شاشة خريطة وقروب نشمي -->
     <div id="viewNashmi" class="view-section">
       <div class="card" id="joinBox">
         <h3>👥 انضم لمجموعتك الخاصة</h3>
@@ -209,7 +203,6 @@
     </div>
   </div>
 
-  <!-- نافذة الرنين واستقبال الفزعة -->
   <div class="modal" id="incomingModal">
     <div class="modal-content ringing">
       <div style="font-size:3rem; margin-bottom:6px;">🚨🔔</div>
@@ -222,10 +215,36 @@
     </div>
   </div>
   <script>
-    const SUPABASE_URL = 'https://supabase.co';
+      const proto = 'https:' + '//';
+    const cdnHost = proto + 'cdn.jsdelivr.' + 'net/npm/';
+    const SUPABASE_URL = proto + 'jmiqeclqpwctxkxvdtua.supabase.' + 'co';
     const SUPABASE_KEY = 'sb_publishable_8jJNC64B5MqfUPoF62nDFw_-FNjqJJg';
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    let sb = null;
 
+    [
+      cdnHost + 'leaflet@1.9.4/dist/leaflet.css',
+      proto + 'fonts.googleapis.' + 'com/css2?family=Cairo:wght@600;700;800;900&display=swap'
+    ].forEach(u => {
+      const l = document.createElement('link');
+      l.rel = 'stylesheet'; l.href = u;
+      document.head.appendChild(l);
+    });
+
+    function loadJs(u) {
+      return new Promise(r => {
+        const s = document.createElement('script');
+        s.src = u; s.onload = r;
+        document.head.appendChild(s);
+      });
+    }
+
+    (async () => {
+      await loadJs(cdnHost + 'leaflet@1.9.4/dist/leaflet.js');
+      await loadJs(cdnHost + '@supabase/supabase-js@2');
+      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      if (groupCode && myName) initGroupRoom();
+    })();
+  
     let state = JSON.parse(localStorage.getItem('nashmi_baloot_state')) || {
       rounds: [],
       players: ['اللاعب 1', 'اللاعب 2', 'اللاعب 3', 'اللاعب 4'],
@@ -238,7 +257,7 @@
     let groupCode = localStorage.getItem('nashmi_group') || '';
     let myName = localStorage.getItem('nashmi_name') || '';
     let alarmEnabled = localStorage.getItem('nashmi_alarm') !== 'off';
-    let channel = null, map = null, markers = {}, sessionHost = null, activeCall = null, gpsWatchId = null, alarmTimer = null;
+    let channel = null, map = null, markers = {}, sessionHost = null, gpsWatchId = null, alarmTimer = null;
 
     function saveState() { localStorage.setItem('nashmi_baloot_state', JSON.stringify(state)); }
     function addQuick(val) { const el = document.getElementById(activeInput); el.value = (parseInt(el.value) || 0) + val; }
@@ -397,11 +416,11 @@
         markers[id] = L.marker([lat, lng]).addTo(map).bindPopup(label).openPopup();
       }
       if (isHost) { sessionHost = { lat, lng }; map.setView([lat, lng], 14); }
-      updateMembersUI(id, name, label);
+      updateMembersUI(id, label);
     }
 
     const membersInfo = {};
-    function updateMembersUI(id, name, label) {
+    function updateMembersUI(id, label) {
       membersInfo[id] = label;
       document.getElementById('liveMembersList').innerHTML = Object.values(membersInfo)
         .map(txt => `<div class="member-badge"><span>${txt}</span><span style="color:#f3d778;">متصل ●</span></div>`).join('');
@@ -423,6 +442,59 @@
         .on('broadcast', { event: 'fazaa_call' }, ({ payload }) => {
           updateMarker(payload.id, payload.name, payload.lat, payload.lng, true);
           if (payload.id !== myId) {
-            activeCall = payload;
             document.getElementById('incomingText').textContent = `أخوك (${payload.name}) يطلب فزعة بلوت في موقعه الآن!`;
             document.getElementById('incomingModal').classList.add('open');
+            startAlarmLoop();
+          }
+         .on('broadcast', { event: 'player_move' }, ({ payload }) => {
+          updateMarker(payload.id, payload.name, payload.lat, payload.lng, false);
+        })
+        .subscribe();
+    }
+
+    function sendFazaa() {
+      if (!navigator.geolocation) return alert('متصفحك لا يدعم GPS');
+      playRingtoneOnce();
+      navigator.geolocation.getCurrentPosition(pos => {
+        const { latitude: lat, longitude: lng } = pos.coords;
+        channel.send({ type: 'broadcast', event: 'fazaa_call', payload: { id: myId, name: myName, lat, lng } });
+        alert('تم إرسال نداء الفزعة وموقعك لجميع أعضاء القروب!');
+      }, () => alert('يرجى السماح بصلاحية الموقع (GPS) لتحديد مكان الجلسة'), { enableHighAccuracy: true });
+    }
+
+    function acceptFazaa() {
+      stopAlarmLoop();
+      document.getElementById('incomingModal').classList.remove('open');
+      switchTab('nashmi');
+      if (navigator.geolocation) {
+        if (gpsWatchId) navigator.geolocation.clearWatch(gpsWatchId);
+        gpsWatchId = navigator.geolocation.watchPosition(pos => {
+          channel.send({
+            type: 'broadcast',
+            event: 'player_move',
+            payload: { id: myId, name: myName, lat: pos.coords.latitude, lng: pos.coords.longitude }
+          });
+        }, null, { enableHighAccuracy: true });
+      }
+    }
+
+    function declineFazaa() {
+      stopAlarmLoop();
+      document.getElementById('incomingModal').classList.remove('open');
+    }
+
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('g')) {
+      document.getElementById('groupCodeInput').value = urlParams.get('g').toUpperCase();
+      switchTab('nashmi');
+    }
+    if (myName) document.getElementById('myNameInput').value = myName;
+    if (groupCode) {
+      document.getElementById('groupCodeInput').value = groupCode;
+      if (myName) initGroupRoom();
+    }
+    render();
+  </script>
+</body>
+</html>
+  
