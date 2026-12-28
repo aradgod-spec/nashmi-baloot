@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0b2e23" />
   <title>نشمي | حاسبة البلوت والفزعة</title>
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="نشمي">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#071f17">
-<link id="app-icon" rel="icon" type="image/png">
-<link id="apple-icon" rel="apple-touch-icon" sizes="180x180">
-<link id="app-manifest" rel="manifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="نشمي">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#071f17">
+  <link id="app-icon" rel="icon" type="image/png">
+  <link id="apple-icon" rel="apple-touch-icon" sizes="180x180">
+  <link id="app-manifest" rel="manifest">
 
   <style>
     :root {
@@ -66,7 +66,7 @@
     .card h3 { color: var(--gold-light); font-size: 1rem; margin-bottom: 8px; }
     .field-input { width: 100%; background: #071f17; border: 1px solid var(--card-border); border-radius: 10px; padding: 10px; color: #fff; margin-bottom: 8px; text-align: center; font-size: 0.95rem; }
     #map { height: 260px; width: 100%; border-radius: 14px; border: 1.5px solid var(--gold); margin-top: 10px; z-index: 1; }
-        .member-badge { display: flex; justify-content: space-between; align-items: center; background: #071f17; border: 1px solid var(--card-border); padding: 8px 10px; border-radius: 10px; margin-top: 6px; font-size: 0.85rem; gap: 8px; }
+    .member-badge { display: flex; justify-content: space-between; align-items: center; background: #071f17; border: 1px solid var(--card-border); padding: 8px 10px; border-radius: 10px; margin-top: 6px; font-size: 0.85rem; gap: 8px; }
     .btn-call { background: linear-gradient(135deg, #1f8a5b, #146340); border: 1px solid #4be39e; color: #fff; padding: 5px 10px; border-radius: 9px; font-size: 0.78rem; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
     .active-call-bar { display: none; position: sticky; top: 8px; z-index: 90; background: linear-gradient(135deg, #164b3a, #08241b); border: 2px solid #4be39e; border-radius: 14px; padding: 10px 12px; margin-bottom: 12px; justify-content: space-between; align-items: center; box-shadow: 0 8px 20px rgba(0,0,0,0.6); }
     .active-call-bar.show { display: flex; }
@@ -92,7 +92,8 @@
         <div style="font-size:0.88rem; font-weight:800; color:#fff;"><span class="call-dot"></span><span id="callStatusText">متصل صوتياً...</span></div>
         <div style="font-size:0.74rem; color:#9ec2b5;" id="callPeerName"></div>
       </div>
-      <div style="display:flex; gap:6px;">
+      <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
+        <button class="btn-small" id="unmuteRemoteBtn" style="display:none; background:#d4af37; color:#071f17; font-weight:900;" onclick="unlockAllRemoteAudios()">🔊 تشغيل الصوت</button>
         <button class="btn-small" id="muteBtn" onclick="toggleMicMute()">🎤 مفتوح</button>
         <button class="btn-small" style="background:rgba(217,83,79,0.3); border-color:#d9534f; color:#ff9c99;" onclick="hangupVoiceCall(true)">إنهاء 🔴</button>
       </div>
@@ -239,6 +240,7 @@
       </div>
     </div>
   </div>
+
   <div class="modal" id="voiceCallModal">
     <div class="modal-content ringing">
       <div style="font-size:3rem; margin-bottom:6px;">🎙️🔊</div>
@@ -264,7 +266,6 @@
   </div>
 
   <div id="remoteAudiosContainer" style="display:none;"></div>
-
   <script>
     const proto = 'https:' + '//';
     const cdnHost = proto + 'cdn.jsdelivr.' + 'net/npm/';
@@ -288,72 +289,69 @@
         document.head.appendChild(s);
       });
     }
-(function() {
-  const c = document.createElement('canvas');
-  c.width = 512; c.height = 512;
-  const ctx = c.getContext('2d');
 
-  // الخلفية الخضراء الداكنة والإطار الذهبي
-  ctx.fillStyle = '#071f17';
-  ctx.fillRect(0, 0, 512, 512);
-  ctx.strokeStyle = '#d4af37';
-  ctx.lineWidth = 20;
-  ctx.strokeRect(24, 24, 464, 464);
+    (function() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
 
-  // دالة رسم ورقة باصرة مائلة
-  function drawCard(x, y, angle, rank, suit) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(angle);
-    ctx.fillStyle = '#0e382b';
-    ctx.strokeStyle = '#d4af37';
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.roundRect(-75, -110, 150, 220, 16);
-    ctx.fill();
-    ctx.stroke();
+      ctx.fillStyle = '#071f17';
+      ctx.fillRect(0, 0, 512, 512);
+      ctx.strokeStyle = '#d4af37';
+      ctx.lineWidth = 20;
+      ctx.strokeRect(24, 24, 464, 464);
 
-    ctx.fillStyle = '#d4af37';
-    ctx.font = 'bold 34px sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(rank, -58, -68);
-    ctx.font = '32px sans-serif';
-    ctx.fillText(suit, -58, -34);
-    ctx.restore();
-  }
+      function drawCard(x, y, angle, rank, suit) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.fillStyle = '#0e382b';
+        ctx.strokeStyle = '#d4af37';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.roundRect(-75, -110, 150, 220, 16);
+        ctx.fill();
+        ctx.stroke();
 
-  // رسم 3 أوراق لعب خلف الاسم
-  drawCard(185, 235, -0.32, 'A', '♦');
-  drawCard(256, 220, 0, 'A', '♥');
-  drawCard(327, 235, 0.32, 'A', '♠');
+        ctx.fillStyle = '#d4af37';
+        ctx.font = 'bold 34px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(rank, -58, -68);
+        ctx.font = '32px sans-serif';
+        ctx.fillText(suit, -58, -34);
+        ctx.restore();
+      }
 
-  // كتابة كلمة "نشمي" في المنتصف بظل بارز
-  ctx.save();
-  ctx.shadowColor = '#071f17';
-  ctx.shadowBlur = 18;
-  ctx.fillStyle = '#f3d778';
-  ctx.font = 'bold 145px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-    ctx.fillText('\u0646\u0634\u0645\u064a', 256, 285);
-  ctx.restore();
+      drawCard(185, 235, -0.32, 'A', '♦');
+      drawCard(256, 220, 0, 'A', '♥');
+      drawCard(327, 235, 0.32, 'A', '♠');
 
-  const iconUrl = c.toDataURL('image/png');
-  document.getElementById('app-icon').href = iconUrl;
-  document.getElementById('apple-icon').href = iconUrl;
+      ctx.save();
+      ctx.shadowColor = '#071f17';
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = '#f3d778';
+      ctx.font = 'bold 145px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('\u0646\u0634\u0645\u064a', 256, 285);
+      ctx.restore();
 
-  const manifest = {
-    name: 'نشمي | حاسبة البلوت والفزعة',
-    short_name: 'نشمي',
-    start_url: '.',
-    display: 'standalone',
-    background_color: '#071f17',
-    theme_color: '#071f17',
-    icons: [{ src: iconUrl, sizes: '512x512', type: 'image/png' }]
-  };
-  const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
-  document.getElementById('app-manifest').href = URL.createObjectURL(blob);
-})();
+      const iconUrl = c.toDataURL('image/png');
+      document.getElementById('app-icon').href = iconUrl;
+      document.getElementById('apple-icon').href = iconUrl;
+
+      const manifest = {
+        name: 'نشمي | حاسبة البلوت والفزعة',
+        short_name: 'نشمي',
+        start_url: '.',
+        display: 'standalone',
+        background_color: '#071f17',
+        theme_color: '#071f17',
+        icons: [{ src: iconUrl, sizes: '512x512', type: 'image/png' }]
+      };
+      const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+      document.getElementById('app-manifest').href = URL.createObjectURL(blob);
+    })();
 
     let state = JSON.parse(localStorage.getItem('nashmi_baloot_state')) || {
       rounds: [],
@@ -424,6 +422,7 @@
         ? '<div style="text-align:center; color:#9ec2b5; font-size:0.82rem; padding:12px;">لا توجد جولات مسجلة بعد</div>'
         : state.rounds.map((r, idx) => `<div class="history-row"><span style="color:#9ec2b5;">الجولة ${idx + 1}</span><span><strong style="color:#f3d778;">لنا +${r.us}</strong> | <strong>لهم +${r.them}</strong></span></div>`).reverse().join('');
     }
+
     function switchTab(tab) {
       document.querySelectorAll('.view-section').forEach(v => v.classList.remove('active'));
       document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
@@ -486,6 +485,7 @@
     }
 
     function leaveGroup() {
+      hangupVoiceCall(true);
       if (channel && sb) sb.removeChannel(channel);
       if (gpsWatchId) navigator.geolocation.clearWatch(gpsWatchId);
       localStorage.removeItem('nashmi_group');
@@ -505,7 +505,7 @@
     function initMap() {
       if (map || typeof L === 'undefined') return;
       map = L.map('map').setView([24.4672, 39.6111], 13);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OSM' }).addTo(map);
+      L.tileLayer('https://' + 'tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OSM' }).addTo(map);
     }
 
     function calcDistance(lat1, lon1, lat2, lon2) {
@@ -519,8 +519,8 @@
     function updateMarker(id, name, lat, lng, isHost) {
       initMap();
       if (!map) return;
-      let label = isHost ? `🏆 مكان الجلسة (${name})` : `🚗 ${name}`;
-      if (!isHost && sessionHost) label += ` • يبعد ${calcDistance(lat, lng, sessionHost.lat, sessionHost.lng)}`;
+      let label = isHost ? ('🏆 مكان الجلسة (' + name + ')') : ('🚗 ' + name);
+      if (!isHost && sessionHost) label += ' • يبعد ' + calcDistance(lat, lng, sessionHost.lat, sessionHost.lng);
       if (markers[id]) {
         markers[id].setLatLng([lat, lng]).setPopupContent(label);
       } else {
@@ -529,10 +529,12 @@
       if (isHost) { sessionHost = { lat, lng }; map.setView([lat, lng], 14); }
       updateMembersUI(id, label);
     }
+
     const MAX_GROUP_SIZE = 8;
     const peers = {};
     const peerNames = {};
     const inCallMembers = {};
+    const pendingIce = {};
     let localStream = null;
     let callMode = 'none';
     let privatePeerId = null;
@@ -540,7 +542,13 @@
     let incomingPrivateOffer = null;
     let isMuted = false;
     let phoneRingTimer = null;
-    const rtcConfig = { iceServers: [{ urls: 'stun:' + 'stun.l.google.' + 'com:19302' }] };
+    const rtcConfig = {
+      iceServers: [
+        { urls: 'stun:' + 'stun.l.google.' + 'com:19302' },
+        { urls: 'stun:' + 'stun1.l.google.' + 'com:19302' },
+        { urls: 'stun:' + 'stun2.l.google.' + 'com:19302' }
+      ]
+    };
     const membersInfo = {};
 
     function playPhoneRingOnce() {
@@ -584,19 +592,14 @@
           .replace(/^(🏆 مكان الجلسة \(|🚗 |🟢 |👤 )/, '')
           .split(')')[0].split(' •')[0].split(' (')[0];
         const safeName = cleanName.replace(/'/g, '');
-        return `
-          <div class="member-badge">
-            <span>${membersInfo[uid]}</span>
-            <div style="display:flex; align-items:center; gap:5px;">
-              ${inGroupCall ? '<span style="background:rgba(75,227,158,0.18);border:1px solid #4be39e;color:#4be39e;padding:2px 7px;border-radius:8px;font-size:0.7rem;font-weight:800;">🎙️ جماعية</span>' : ''}
-              ${!isMe ? `<button class="btn-call" onclick="startPrivateCall('${uid}', '${safeName}')">📞 اتصال</button>` : '<span style="color:#f3d778; font-size:0.75rem;">(أنت)</span>'}
-            </div>
-          </div>
-        `;
+        const badge = inGroupCall ? '<span style="background:rgba(75,227,158,0.18);border:1px solid #4be39e;color:#4be39e;padding:2px 7px;border-radius:8px;font-size:0.7rem;font-weight:800;">🎙️ جماعية</span>' : '';
+        const actionBtn = !isMe
+          ? '<button class="btn-call" onclick="startPrivateCall(\'' + uid + '\', \'' + safeName + '\')">📞 اتصال</button>'
+          : '<span style="color:#f3d778; font-size:0.75rem;">(أنت)</span>';
+        return '<div class="member-badge"><span>' + membersInfo[uid] + '</span><div style="display:flex; align-items:center; gap:5px;">' + badge + actionBtn + '</div></div>';
       }).join('');
       updateCallBarStatus();
     }
-
     function updateCallBarStatus() {
       const count = Object.keys(inCallMembers).length;
       const names = Object.values(inCallMembers);
@@ -604,10 +607,10 @@
 
       if (callMode === 'private') {
         document.getElementById('activeCallBar').classList.add('show');
-        document.getElementById('callPeerName').textContent = `مكالمة خاصة مع: ${privatePeerName}`;
+        document.getElementById('callPeerName').textContent = 'مكالمة خاصة مع: ' + privatePeerName;
       } else if (callMode === 'group') {
         document.getElementById('activeCallBar').classList.add('show');
-        document.getElementById('callStatusText').textContent = `مكالمة جماعية (${count}/${MAX_GROUP_SIZE})`;
+        document.getElementById('callStatusText').textContent = 'مكالمة جماعية (' + count + '/' + MAX_GROUP_SIZE + ')';
         document.getElementById('callPeerName').textContent = names.length > 0 ? names.join(' • ') : myName;
       } else {
         document.getElementById('activeCallBar').classList.remove('show');
@@ -620,24 +623,35 @@
           callBtn.onclick = () => hangupVoiceCall(true);
         } else {
           callBtn.textContent = count > 0
-            ? `🎙️ انضم للمكالمة الجماعية الجارية (${count}/${MAX_GROUP_SIZE})`
-            : `🎙️ بدء مكالمة جماعية للقروب (حتى ${MAX_GROUP_SIZE})`;
+            ? '🎙️ انضم للمكالمة الجماعية الجارية (' + count + '/' + MAX_GROUP_SIZE + ')'
+            : '🎙️ بدء مكالمة جماعية للقروب (حتى ' + MAX_GROUP_SIZE + ')';
           callBtn.style.background = 'linear-gradient(135deg, #1f8a5b, #146340)';
           callBtn.onclick = joinGroupVoiceCall;
         }
       }
     }
+
+    async function flushPendingIce(peerId) {
+      const pc = peers[peerId];
+      const list = pendingIce[peerId];
+      if (!pc || !list) return;
+      while (list.length > 0) {
+        const cand = list.shift();
+        try { await pc.addIceCandidate(new RTCIceCandidate(cand)); } catch (e) {}
+      }
+    }
+
     function initGroupRoom() {
       if (!sb) return;
       document.getElementById('joinBox').style.display = 'none';
       document.getElementById('activeGroupBox').style.display = 'block';
       document.getElementById('displayGroupCode').textContent = groupCode;
       document.getElementById('displayMyName').textContent = myName;
-      document.getElementById('bannerGroupText').textContent = `متصل بقروب (${groupCode}) • مكالمات خاصة وجماعية`;
+      document.getElementById('bannerGroupText').textContent = 'متصل بقروب (' + groupCode + ') • مكالمات خاصة وجماعية';
 
       initMap();
       setTimeout(() => { if (map) map.invalidateSize(); }, 250);
-      updateMembersUI(myId, `👤 ${myName} (متصل)`);
+      updateMembersUI(myId, '👤 ' + myName + ' (متصل)');
 
       if (channel) sb.removeChannel(channel);
       channel = sb.channel('nashmi_room_' + groupCode, {
@@ -650,7 +664,7 @@
           const activeIds = Object.keys(st);
 
           if (!activeIds.includes(myId) && activeIds.length >= MAX_GROUP_SIZE) {
-            alert(`عذراً، القروب مكتمل (${MAX_GROUP_SIZE} أشخاص كحد أقصى).`);
+            alert('عذراً، القروب مكتمل (' + MAX_GROUP_SIZE + ' أشخاص كحد أقصى).');
             leaveGroup();
             return;
           }
@@ -669,7 +683,7 @@
             const info = st[uid][0];
             if (info && info.name) {
               peerNames[uid] = info.name;
-              if (!membersInfo[uid]) membersInfo[uid] = `🟢 ${info.name} (متصل)`;
+              if (!membersInfo[uid]) membersInfo[uid] = '🟢 ' + info.name + ' (متصل)';
               if (info.inGroupCall) inCallMembers[uid] = info.name;
               else {
                 delete inCallMembers[uid];
@@ -690,7 +704,7 @@
         .on('broadcast', { event: 'fazaa_call' }, ({ payload }) => {
           updateMarker(payload.id, payload.name, payload.lat, payload.lng, true);
           if (payload.id !== myId) {
-            document.getElementById('incomingText').textContent = `النشمي (${payload.name}) يطلب فزعة بلوت الآن!`;
+            document.getElementById('incomingText').textContent = 'النشمي (' + payload.name + ') يطلب فزعة بلوت الآن!';
             document.getElementById('incomingModal').classList.add('open');
             startAlarmLoop();
           }
@@ -705,7 +719,7 @@
             return;
           }
           incomingPrivateOffer = payload;
-          document.getElementById('privateCallerNameText').textContent = `أخوك (${payload.fromName}) يتصل بك مكالمة خاصة...`;
+          document.getElementById('privateCallerNameText').textContent = 'أخوك (' + payload.fromName + ') يتصل بك مكالمة خاصة...';
           document.getElementById('privateCallModal').classList.add('open');
           startPhoneRingLoop();
         })
@@ -715,13 +729,14 @@
           const pc = peers[payload.from];
           if (pc) {
             await pc.setRemoteDescription(new RTCSessionDescription(payload.answer));
+            await flushPendingIce(payload.from);
             document.getElementById('callStatusText').textContent = 'متصل مكالمة خاصة 🔊';
             unlockAllRemoteAudios();
           }
         })
         .on('broadcast', { event: 'priv_busy' }, ({ payload }) => {
           if (payload.to === myId && callMode === 'private') {
-            alert(`${payload.fromName} مشغول في مكالمة أخرى.`);
+            alert(payload.fromName + ' مشغول في مكالمة أخرى.');
             hangupVoiceCall(false);
           }
         })
@@ -742,7 +757,7 @@
           if (callMode === 'group') {
             await initiatePeerOffer(payload.from, 'group');
           } else if (callMode === 'none') {
-            document.getElementById('callerNameText').textContent = `بدأ (${payload.fromName}) مكالمة جماعية في القروب!`;
+            document.getElementById('callerNameText').textContent = 'بدأ (' + payload.fromName + ') مكالمة جماعية في القروب!';
             document.getElementById('voiceCallModal').classList.add('open');
             startPhoneRingLoop();
           }
@@ -758,6 +773,7 @@
           peerNames[payload.from] = payload.fromName;
           const pc = getOrCreatePeer(payload.from);
           await pc.setRemoteDescription(new RTCSessionDescription(payload.offer));
+          await flushPendingIce(payload.from);
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
           channel.send({ type: 'broadcast', event: 'rtc_answer', payload: { to: payload.from, from: myId, answer } });
@@ -766,20 +782,25 @@
         .on('broadcast', { event: 'rtc_answer' }, async ({ payload }) => {
           if (payload.to !== myId || callMode !== 'group') return;
           const pc = peers[payload.from];
-          if (pc) await pc.setRemoteDescription(new RTCSessionDescription(payload.answer));
+          if (pc) {
+            await pc.setRemoteDescription(new RTCSessionDescription(payload.answer));
+            await flushPendingIce(payload.from);
+          }
         })
         .on('broadcast', { event: 'rtc_ice' }, async ({ payload }) => {
-          if (payload.to !== myId || callMode === 'none') return;
+          if (payload.to !== myId || callMode === 'none' || !payload.candidate) return;
           const pc = peers[payload.from];
-          if (pc && payload.candidate) {
+          if (pc && pc.remoteDescription) {
             try { await pc.addIceCandidate(new RTCIceCandidate(payload.candidate)); } catch (e) {}
+          } else {
+            if (!pendingIce[payload.from]) pendingIce[payload.from] = [];
+            pendingIce[payload.from].push(payload.candidate);
           }
         })
         .subscribe(async (status) => {
           if (status === 'SUBSCRIBED') await channel.track({ name: myName, inGroupCall: false });
         });
     }
-
     function primeDesktopAudio() {
       try {
         const dummyCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -845,14 +866,15 @@
       channel.send({ type: 'broadcast', event: mode === 'private' ? 'priv_offer' : 'rtc_offer', payload: { to: peerId, from: myId, fromName: myName, offer } });
     }
 
-        function closePeerConnection(peerId) {
+    function closePeerConnection(peerId) {
       if (peers[peerId]) { peers[peerId].close(); delete peers[peerId]; }
+      delete pendingIce[peerId];
       removeRemoteAudio(peerId);
     }
 
     async function startPrivateCall(peerId, peerName) {
       if (callMode !== 'none') return alert('أنهِ المكالمة الحالية أولاً.');
-      if (!channel || !confirm(`هل تريد الاتصال صوتياً بـ (${peerName}) وفتح المايكروفون؟`)) return;
+      if (!channel || !confirm('هل تريد الاتصال صوتياً بـ (' + peerName + ') وفتح المايكروفون؟')) return;
       primeDesktopAudio();
       try {
         localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false });
@@ -873,6 +895,7 @@
         callMode = 'private'; privatePeerId = incomingPrivateOffer.from; privatePeerName = incomingPrivateOffer.fromName; isMuted = false;
         const pc = getOrCreatePeer(privatePeerId);
         await pc.setRemoteDescription(new RTCSessionDescription(incomingPrivateOffer.offer));
+        await flushPendingIce(privatePeerId);
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         document.getElementById('callStatusText').textContent = 'متصل مكالمة خاصة 🔊';
@@ -945,7 +968,6 @@
 
     function hangupAnyCall(notifyPeer = true) { hangupVoiceCall(notifyPeer); }
 
-
     function sendFazaa() {
       if (!navigator.geolocation) return alert('متصفحك لا يدعم GPS');
       playRingtoneOnce();
@@ -993,59 +1015,58 @@
       if (groupCode && myName) initGroupRoom();
     })();
   </script>
-<script>
-(function() {
-  const url = 'https://' + 'jmiqeclqpwctxkxvdtua' + '.supabase.co';
-  const key = 'sb_publishable_8jJNC64B5MqfUPoF62nDFw_-FNjqJJg';
-  const headers = { 'apikey': key, 'Content-Type': 'application/json' };
+  <script>
+  (function() {
+    const url = 'https://' + 'jmiqeclqpwctxkxvdtua' + '.supabase.co';
+    const key = 'sb_publishable_8jJNC64B5MqfUPoF62nDFw_-FNjqJJg';
+    const headers = { 'apikey': key, 'Content-Type': 'application/json' };
 
-  const today = new Date().toISOString().split('T')[0];
-  if (localStorage.getItem('nashmi_visited') !== today) {
-    fetch(`${url}/rest/v1/rpc/record_nashmi_visit`, {
-      method: 'POST',
-      headers: headers
-    }).then(r => { if (r.ok) localStorage.setItem('nashmi_visited', today); });
-  }
+    const today = new Date().toISOString().split('T')[0];
+    if (localStorage.getItem('nashmi_visited') !== today) {
+      fetch(url + '/rest/v1/rpc/record_nashmi_visit', {
+        method: 'POST',
+        headers: headers
+      }).then(r => { if (r.ok) localStorage.setItem('nashmi_visited', today); });
+    }
 
-  let taps = 0, timer;
-  document.addEventListener('click', async (e) => {
-    if (e.clientY > 140) return;
-    taps++;
-    clearTimeout(timer);
-    timer = setTimeout(() => taps = 0, 2000);
-    if (taps === 5) {
-      taps = 0;
-      try {
-        const res = await fetch(`${url}/rest/v1/nashmi_visits?select=*&order=visit_date.desc&limit=14`, { headers: headers });
-        const data = await res.json();
-        if (!Array.isArray(data)) {
-          showStatsBox('Error: ' + JSON.stringify(data));
-          return;
+    let taps = 0, timer;
+    document.addEventListener('click', async (e) => {
+      if (e.clientY > 140) return;
+      taps++;
+      clearTimeout(timer);
+      timer = setTimeout(() => taps = 0, 2000);
+      if (taps === 5) {
+        taps = 0;
+        try {
+          const res = await fetch(url + '/rest/v1/nashmi_visits?select=*&order=visit_date.desc&limit=14', { headers: headers });
+          const data = await res.json();
+          if (!Array.isArray(data)) {
+            showStatsBox('Error: ' + JSON.stringify(data));
+            return;
+          }
+          const total = data.reduce((sum, row) => sum + row.count, 0);
+          const details = data.length
+            ? data.map(r => r.visit_date + '  <-  ' + r.count).join('\n')
+            : 'No visits yet';
+          showStatsBox('\u0625\u062d\u0635\u0627\u0626\u064a\u0627\u062a \u0646\u0634\u0645\u064a:\n\n\u0627\u0644\u0625\u062c\u0645\u0627\u0644\u064a: ' + total + '\n----------------\n' + details);
+        } catch (err) {
+          showStatsBox('Connection error: ' + err.message);
         }
-        const total = data.reduce((sum, row) => sum + row.count, 0);
-        const details = data.length
-          ? data.map(r => `${r.visit_date}  <-  ${r.count}`).join('\n')
-          : 'No visits yet';
-        showStatsBox(`\u0625\u062d\u0635\u0627\u0626\u064a\u0627\u062a \u0646\u0634\u0645\u064a:\n\n\u0627\u0644\u0625\u062c\u0645\u0627\u0644\u064a: ${total}\n----------------\n${details}`);
-      } catch (err) {
-        showStatsBox('Connection error: ' + err.message);
       }
-    }
-  });
+    });
 
-  function showStatsBox(msg) {
-    let box = document.getElementById('nashmi-secret-stats');
-    if (!box) {
-      box = document.createElement('div');
-      box.id = 'nashmi-secret-stats';
-      box.style.cssText = 'position:fixed;top:15%;left:50%;transform:translateX(-50%);background:#071f17;color:#f3d778;border:2px solid #d4af37;border-radius:16px;padding:20px;z-index:999999;width:85%;max-width:340px;white-space:pre-line;font-family:sans-serif;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,0.8);direction:rtl;';
-      document.body.appendChild(box);
+    function showStatsBox(msg) {
+      let box = document.getElementById('nashmi-secret-stats');
+      if (!box) {
+        box = document.createElement('div');
+        box.id = 'nashmi-secret-stats';
+        box.style.cssText = 'position:fixed;top:15%;left:50%;transform:translateX(-50%);background:#071f17;color:#f3d778;border:2px solid #d4af37;border-radius:16px;padding:20px;z-index:999999;width:85%;max-width:340px;white-space:pre-line;font-family:sans-serif;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,0.8);direction:rtl;';
+        document.body.appendChild(box);
+      }
+      box.textContent = msg + '\n\n(\u0627\u0636\u063a\u0637 \u0644\u0644\u0625\u063a\u0644\u0627\u0642)';
+      box.onclick = () => box.remove();
     }
-    box.textContent = msg + '\n\n(\u0627\u0636\u063a\u0637 \u0644\u0644\u0625\u063a\u0644\u0627\u0642)';
-    box.onclick = () => box.remove();
-  }
-})();
-</script>
+  })();
+  </script>
 </body>
 </html>
-
