@@ -542,17 +542,24 @@
     let incomingPrivateOffer = null;
     let isMuted = false;
     let phoneRingTimer = null;
-       const rtcConfig = {
+          const rtcConfig = {
       iceServers: [
-              { urls: 'stun:' + 'stun.l.google.' + 'com:19302' },
+        { urls: 'stun:' + 'stun.l.google.' + 'com:19302' },
         { urls: 'stun:' + 'stun1.l.google.' + 'com:19302' },
-        { urls: 'stun:' + 'stun2.l.google.' + 'com:19302' },
-        { urls: 'stun:' + 'stun3.l.google.' + 'com:19302' },
-        { urls: 'stun:' + 'stun4.l.google.' + 'com:19302' } 
+        {
+          urls: 'turn:' + 'openrelay.metered.' + 'ca:80',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        },
+        {
+          urls: 'turn:' + 'openrelay.metered.' + 'ca:443?transport=tcp',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        }
       ],
-      iceCandidatePoolSize: 10
+      iceCandidatePoolSize: 6
     };
-
+ 
     const membersInfo = {};
 
     function playPhoneRingOnce() {
@@ -776,18 +783,24 @@
             pendingIce[payload.from].push(payload.candidate);
           }
         })
-                .subscribe(async (status) => {
+                 .subscribe(async (status) => {
           if (status === 'SUBSCRIBED') {
             await channel.track({ name: myName, inGroupCall: false });
-            channel.send({
-              type: 'broadcast',
-              event: 'player_hello',
-              payload: { from: myId, name: myName, reply: true }
-            });
+            const sendHello = () => {
+              if (channel) {
+                channel.send({
+                  type: 'broadcast',
+                  event: 'player_hello',
+                  payload: { from: myId, name: myName, reply: true }
+                });
+              }
+            };
+            sendHello();
+            setTimeout(sendHello, 2000);
           }
         });
-
     }
+
     function primeDesktopAudio() {
       try {
         const dummyCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -796,14 +809,21 @@
     }
 
     async function unlockAllRemoteAudios() {
-      const audios = document.querySelectorAll('#remoteAudiosContainer audio');
+      const audios = document.querySelectorAll('audio');
       const unlockBtn = document.getElementById('unmuteRemoteBtn');
       let anyBlocked = false;
       for (const audioEl of audios) {
-        try { audioEl.muted = false; audioEl.volume = 1.0; await audioEl.play(); } catch (e) { anyBlocked = true; }
+        try {
+          audioEl.muted = false;
+          audioEl.volume = 1.0;
+          await audioEl.play();
+        } catch (e) {
+          anyBlocked = true;
+        }
       }
       if (unlockBtn) unlockBtn.style.display = anyBlocked ? 'inline-block' : 'none';
     }
+
     let sharedAudioCtx = null;
 
     function attachRemoteAudio(peerId, stream) {
@@ -831,6 +851,11 @@
       } catch (e) {}
     }
 
+    function removeRemoteAudio(peerId) {
+      const audioEl = document.getElementById('audio_' + peerId);
+      if (audioEl) { audioEl.srcObject = null; audioEl.remove(); }
+    }
+       
     function getOrCreatePeer(peerId) {
       if (peers[peerId]) return peers[peerId];
       const pc = new RTCPeerConnection(rtcConfig);
