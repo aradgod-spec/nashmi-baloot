@@ -193,6 +193,9 @@
         <button class="btn-primary" style="width:100%; font-size:1.05rem; padding:12px; margin-bottom:8px;" onclick="sendFazaa()">
           🚨 أطلق نداء فزعة نشمي (موقعي الحالي)
         </button>
+        <button class="btn-primary" id="groupCallBtn" style="width:100%; padding:11px; margin-bottom:8px; background:linear-gradient(135deg,#1f8a5b,#146340); color:#fff; border:1px solid #4be39e;" onclick="joinGroupVoiceCall()">
+          🎙️ بدء مكالمة جماعية للقروب (حتى 8)
+        </button>
 
         <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.82rem; color:#9ec2b5; padding:4px 0;">
           <span>🔔 صوت الإنذار عند وصول فزعة:</span>
@@ -238,16 +241,30 @@
   </div>
   <div class="modal" id="voiceCallModal">
     <div class="modal-content ringing">
-      <div style="font-size:3rem; margin-bottom:6px;">📞🔊</div>
-      <h2 style="color:#4be39e; margin-bottom:6px;">مكالمة صوتية واردة</h2>
+      <div style="font-size:3rem; margin-bottom:6px;">🎙️🔊</div>
+      <h2 style="color:#4be39e; margin-bottom:6px;">مكالمة جماعية في القروب</h2>
       <p id="callerNameText" style="font-size:1rem; margin-bottom:14px; color:#fff;"></p>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-        <button class="btn-primary" style="background:linear-gradient(135deg,#28a745,#1e7e34); color:#fff;" onclick="acceptVoiceCall()">رد 🟢</button>
-        <button class="btn-reset" onclick="rejectVoiceCall()">رفض 🔴</button>
+        <button class="btn-primary" style="background:linear-gradient(135deg,#28a745,#1e7e34); color:#fff;" onclick="acceptGroupCallInvite()">انضمام للمكالمة 🟢</button>
+        <button class="btn-reset" onclick="dismissGroupCallInvite()">تجاهل 🔴</button>
       </div>
     </div>
   </div>
-  <audio id="remoteAudio" autoplay playsinline></audio>
+
+  <div class="modal" id="privateCallModal">
+    <div class="modal-content ringing">
+      <div style="font-size:3rem; margin-bottom:6px;">📞🔊</div>
+      <h2 style="color:#4be39e; margin-bottom:6px;">مكالمة خاصة واردة</h2>
+      <p id="privateCallerNameText" style="font-size:1rem; margin-bottom:14px; color:#fff;"></p>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <button class="btn-primary" style="background:linear-gradient(135deg,#28a745,#1e7e34); color:#fff;" onclick="acceptPrivateCall()">رد 🟢</button>
+        <button class="btn-reset" onclick="rejectPrivateCall()">رفض 🔴</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="remoteAudiosContainer" style="display:none;"></div>
+
   <script>
     const proto = 'https:' + '//';
     const cdnHost = proto + 'cdn.jsdelivr.' + 'net/npm/';
@@ -512,17 +529,27 @@
       if (isHost) { sessionHost = { lat, lng }; map.setView([lat, lng], 14); }
       updateMembersUI(id, label);
     }
-
-      let pc = null, localStream = null, currentPeerId = null, currentPeerName = '', isMuted = false, callRingTimer = null;
-        const rtcConfig = { iceServers: [{ urls: 'stun:' + 'stun.l.google.' + 'com:19302' }] };
+    const MAX_GROUP_SIZE = 8;
+    const peers = {};
+    const peerNames = {};
+    const inCallMembers = {};
+    let localStream = null;
+    let callMode = 'none';
+    let privatePeerId = null;
+    let privatePeerName = '';
+    let incomingPrivateOffer = null;
+    let isMuted = false;
+    let phoneRingTimer = null;
+    const rtcConfig = { iceServers: [{ urls: 'stun:' + 'stun.l.google.' + 'com:19302' }] };
     const membersInfo = {};
 
     function playPhoneRingOnce() {
       try {
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
         [0, 0.45].forEach(delay => {
-          const osc = ctx.createOscillator(), gain = ctx.createGain();
-          osc.type = 'sine'; osc.frequency.value = 520;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine'; osc.frequency.value = 880;
           gain.gain.setValueAtTime(0.3, ctx.currentTime + delay);
           gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + delay + 0.35);
           osc.connect(gain); gain.connect(ctx.destination);
@@ -532,50 +559,138 @@
       } catch (e) {}
     }
 
-    function startPhoneRingLoop() { playPhoneRingOnce(); clearInterval(callRingTimer); callRingTimer = setInterval(playPhoneRingOnce, 2000); }
-    function stopPhoneRingLoop() { clearInterval(callRingTimer); }
+    function startPhoneRingLoop() {
+      if (!alarmEnabled) return;
+      playPhoneRingOnce();
+      clearInterval(phoneRingTimer);
+      phoneRingTimer = setInterval(playPhoneRingOnce, 2000);
+    }
 
-    function renderMembersList() {
-      const entries = Object.entries(membersInfo);
-      document.getElementById('liveMembersList').innerHTML = entries.map(([id, m]) => {
-        const callBtn = id !== myId
-          ? `<button class="btn-call" onclick="startVoiceCall('${id}', '${m.name.replace(/'/g, "\\'")}')">📞 اتصال</button>`
-          : `<span style="color:#f3d778; font-size:0.78rem;">أنت ●</span>`;
-        return `<div class="member-badge"><span>${m.label}</span>${callBtn}</div>`;
+    function stopPhoneRingLoop() { clearInterval(phoneRingTimer); }
+
+    function updateMembersUI(id, label) {
+      if (id && label) membersInfo[id] = label;
+      const list = document.getElementById('liveMembersList');
+      const ids = Object.keys(membersInfo);
+
+      if (ids.length === 0) {
+        list.innerHTML = '<div style="text-align:center; color:#9ec2b5; font-size:0.8rem;">في انتظار انضمام بقية الربع...</div>';
+        return;
+      }
+      list.innerHTML = ids.map(uid => {
+        const isMe = uid === myId;
+        const inGroupCall = Boolean(inCallMembers[uid]);
+        const cleanName = (peerNames[uid] || membersInfo[uid] || 'عضو')
+          .replace(/^(🏆 مكان الجلسة \(|🚗 |🟢 |👤 )/, '')
+          .split(')')[0].split(' •')[0].split(' (')[0];
+        const safeName = cleanName.replace(/'/g, '');
+        return `
+          <div class="member-badge">
+            <span>${membersInfo[uid]}</span>
+            <div style="display:flex; align-items:center; gap:5px;">
+              ${inGroupCall ? '<span style="background:rgba(75,227,158,0.18);border:1px solid #4be39e;color:#4be39e;padding:2px 7px;border-radius:8px;font-size:0.7rem;font-weight:800;">🎙️ جماعية</span>' : ''}
+              ${!isMe ? `<button class="btn-call" onclick="startPrivateCall('${uid}', '${safeName}')">📞 اتصال</button>` : '<span style="color:#f3d778; font-size:0.75rem;">(أنت)</span>'}
+            </div>
+          </div>
+        `;
       }).join('');
+      updateCallBarStatus();
     }
 
-    function updateMembersUI(id, label, name = '') {
-      const cleanName = name || (membersInfo[id] ? membersInfo[id].name : label.replace(/^[^\s]+\s/, ''));
-      membersInfo[id] = { name: cleanName, label };
-      renderMembersList();
-    }
+    function updateCallBarStatus() {
+      const count = Object.keys(inCallMembers).length;
+      const names = Object.values(inCallMembers);
+      const callBtn = document.getElementById('groupCallBtn');
 
+      if (callMode === 'private') {
+        document.getElementById('activeCallBar').classList.add('show');
+        document.getElementById('callPeerName').textContent = `مكالمة خاصة مع: ${privatePeerName}`;
+      } else if (callMode === 'group') {
+        document.getElementById('activeCallBar').classList.add('show');
+        document.getElementById('callStatusText').textContent = `مكالمة جماعية (${count}/${MAX_GROUP_SIZE})`;
+        document.getElementById('callPeerName').textContent = names.length > 0 ? names.join(' • ') : myName;
+      } else {
+        document.getElementById('activeCallBar').classList.remove('show');
+      }
+
+      if (callBtn) {
+        if (callMode === 'group') {
+          callBtn.textContent = '🔴 مغادرة المكالمة الجماعية';
+          callBtn.style.background = 'linear-gradient(135deg, #b8322f, #7a1c1a)';
+          callBtn.onclick = () => hangupVoiceCall(true);
+        } else {
+          callBtn.textContent = count > 0
+            ? `🎙️ انضم للمكالمة الجماعية الجارية (${count}/${MAX_GROUP_SIZE})`
+            : `🎙️ بدء مكالمة جماعية للقروب (حتى ${MAX_GROUP_SIZE})`;
+          callBtn.style.background = 'linear-gradient(135deg, #1f8a5b, #146340)';
+          callBtn.onclick = joinGroupVoiceCall;
+        }
+      }
+    }
     function initGroupRoom() {
       if (!sb) return;
       document.getElementById('joinBox').style.display = 'none';
       document.getElementById('activeGroupBox').style.display = 'block';
       document.getElementById('displayGroupCode').textContent = groupCode;
       document.getElementById('displayMyName').textContent = myName;
-      document.getElementById('bannerGroupText').textContent = `متصل بقروب (${groupCode}) • اضغط لفتح الخريطة`;
-      document.getElementById('alarmToggleBtn').textContent = alarmEnabled ? 'مفعّل (اختبار الصوت)' : 'مكتوم 🔇';
+      document.getElementById('bannerGroupText').textContent = `متصل بقروب (${groupCode}) • مكالمات خاصة وجماعية`;
+
       initMap();
-      updateMembersUI(myId, `👤 ${myName}`, myName);
+      setTimeout(() => { if (map) map.invalidateSize(); }, 250);
+      updateMembersUI(myId, `👤 ${myName} (متصل)`);
 
       if (channel) sb.removeChannel(channel);
-      channel = sb.channel('nashmi-room-' + groupCode, { config: { broadcast: { self: true }, presence: { key: myId } } });
+      channel = sb.channel('nashmi_room_' + groupCode, {
+        config: { broadcast: { self: false }, presence: { key: myId } }
+      });
 
       channel
         .on('presence', { event: 'sync' }, () => {
           const st = channel.presenceState();
-          Object.keys(st).forEach(uid => {
-            if (st[uid][0] && !membersInfo[uid]) updateMembersUI(uid, `👤 ${st[uid][0].name}`, st[uid][0].name);
+          const activeIds = Object.keys(st);
+
+          if (!activeIds.includes(myId) && activeIds.length >= MAX_GROUP_SIZE) {
+            alert(`عذراً، القروب مكتمل (${MAX_GROUP_SIZE} أشخاص كحد أقصى).`);
+            leaveGroup();
+            return;
+          }
+
+          Object.keys(membersInfo).forEach(uid => {
+            if (!activeIds.includes(uid)) {
+              delete membersInfo[uid];
+              delete inCallMembers[uid];
+              closePeerConnection(uid);
+              if (markers[uid] && map) { map.removeLayer(markers[uid]); delete markers[uid]; }
+              if (callMode === 'private' && privatePeerId === uid) hangupVoiceCall(false);
+            }
           });
+
+          activeIds.forEach(uid => {
+            const info = st[uid][0];
+            if (info && info.name) {
+              peerNames[uid] = info.name;
+              if (!membersInfo[uid]) membersInfo[uid] = `🟢 ${info.name} (متصل)`;
+              if (info.inGroupCall) inCallMembers[uid] = info.name;
+              else {
+                delete inCallMembers[uid];
+                if (callMode === 'group') closePeerConnection(uid);
+              }
+            }
+          });
+          updateMembersUI();
+        })
+        .on('presence', { event: 'leave' }, ({ key }) => {
+          delete membersInfo[key];
+          delete inCallMembers[key];
+          closePeerConnection(key);
+          if (markers[key] && map) { map.removeLayer(markers[key]); delete markers[key]; }
+          if (callMode === 'private' && privatePeerId === key) hangupVoiceCall(false);
+          updateMembersUI();
         })
         .on('broadcast', { event: 'fazaa_call' }, ({ payload }) => {
           updateMarker(payload.id, payload.name, payload.lat, payload.lng, true);
           if (payload.id !== myId) {
-            document.getElementById('incomingText').textContent = `أخوك (${payload.name}) يطلب فزعة بلوت في موقعه الآن!`;
+            document.getElementById('incomingText').textContent = `النشمي (${payload.name}) يطلب فزعة بلوت الآن!`;
             document.getElementById('incomingModal').classList.add('open');
             startAlarmLoop();
           }
@@ -583,87 +698,223 @@
         .on('broadcast', { event: 'player_move' }, ({ payload }) => {
           updateMarker(payload.id, payload.name, payload.lat, payload.lng, false);
         })
-        .on('broadcast', { event: 'voice_ring' }, ({ payload }) => {
+        .on('broadcast', { event: 'priv_offer' }, ({ payload }) => {
           if (payload.to !== myId) return;
-          if (pc) return channel.send({ type: 'broadcast', event: 'voice_busy', payload: { to: payload.from, fromName: myName } });
-          currentPeerId = payload.from; currentPeerName = payload.fromName;
-          document.getElementById('callerNameText').textContent = `أخوك (${payload.fromName}) يتصل بك صوتياً...`;
-          document.getElementById('voiceCallModal').classList.add('open');
+          if (callMode !== 'none' || incomingPrivateOffer) {
+            channel.send({ type: 'broadcast', event: 'priv_busy', payload: { to: payload.from, fromName: myName } });
+            return;
+          }
+          incomingPrivateOffer = payload;
+          document.getElementById('privateCallerNameText').textContent = `أخوك (${payload.fromName}) يتصل بك مكالمة خاصة...`;
+          document.getElementById('privateCallModal').classList.add('open');
           startPhoneRingLoop();
         })
-        .on('broadcast', { event: 'voice_busy' }, ({ payload }) => {
-          if (payload.to === myId) { alert(`${payload.fromName} مشغول في مكالمة أخرى.`); hangupVoiceCall(false); }
+        .on('broadcast', { event: 'priv_answer' }, async ({ payload }) => {
+          if (payload.to !== myId || callMode !== 'private') return;
+          stopPhoneRingLoop();
+          const pc = peers[payload.from];
+          if (pc) {
+            await pc.setRemoteDescription(new RTCSessionDescription(payload.answer));
+            document.getElementById('callStatusText').textContent = 'متصل مكالمة خاصة 🔊';
+            unlockAllRemoteAudios();
+          }
         })
-        .on('broadcast', { event: 'voice_reject' }, ({ payload }) => {
-          if (payload.to === myId) { alert(`اعتذر (${payload.fromName}) عن الرد.`); hangupVoiceCall(false); }
+        .on('broadcast', { event: 'priv_busy' }, ({ payload }) => {
+          if (payload.to === myId && callMode === 'private') {
+            alert(`${payload.fromName} مشغول في مكالمة أخرى.`);
+            hangupVoiceCall(false);
+          }
         })
-        .on('broadcast', { event: 'voice_offer' }, async ({ payload }) => {
-          if (payload.to !== myId || !pc) return;
-          await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+        .on('broadcast', { event: 'priv_hangup' }, ({ payload }) => {
+          if (payload.to !== myId) return;
+          if (incomingPrivateOffer && incomingPrivateOffer.from === payload.from) {
+            stopPhoneRingLoop();
+            incomingPrivateOffer = null;
+            document.getElementById('privateCallModal').classList.remove('open');
+          }
+          if (callMode === 'private' && privatePeerId === payload.from) hangupVoiceCall(false);
+        })
+        .on('broadcast', { event: 'group_call_join' }, async ({ payload }) => {
+          inCallMembers[payload.from] = payload.fromName;
+          peerNames[payload.from] = payload.fromName;
+          updateMembersUI();
+
+          if (callMode === 'group') {
+            await initiatePeerOffer(payload.from, 'group');
+          } else if (callMode === 'none') {
+            document.getElementById('callerNameText').textContent = `بدأ (${payload.fromName}) مكالمة جماعية في القروب!`;
+            document.getElementById('voiceCallModal').classList.add('open');
+            startPhoneRingLoop();
+          }
+        })
+        .on('broadcast', { event: 'group_call_leave' }, ({ payload }) => {
+          delete inCallMembers[payload.from];
+          if (callMode === 'group') closePeerConnection(payload.from);
+          updateMembersUI();
+        })
+        .on('broadcast', { event: 'rtc_offer' }, async ({ payload }) => {
+          if (payload.to !== myId || callMode !== 'group') return;
+          inCallMembers[payload.from] = payload.fromName;
+          peerNames[payload.from] = payload.fromName;
+          const pc = getOrCreatePeer(payload.from);
+          await pc.setRemoteDescription(new RTCSessionDescription(payload.offer));
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
-          channel.send({ type: 'broadcast', event: 'voice_answer', payload: { to: payload.from, sdp: answer } });
+          channel.send({ type: 'broadcast', event: 'rtc_answer', payload: { to: payload.from, from: myId, answer } });
+          updateMembersUI();
         })
-        .on('broadcast', { event: 'voice_answer' }, async ({ payload }) => {
-          if (payload.to !== myId || !pc) return;
-          await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
-          document.getElementById('callStatusText').textContent = 'متصل الآن 🔊';
+        .on('broadcast', { event: 'rtc_answer' }, async ({ payload }) => {
+          if (payload.to !== myId || callMode !== 'group') return;
+          const pc = peers[payload.from];
+          if (pc) await pc.setRemoteDescription(new RTCSessionDescription(payload.answer));
         })
-        .on('broadcast', { event: 'voice_ice' }, async ({ payload }) => {
-          if (payload.to === myId && pc && payload.candidate) try { await pc.addIceCandidate(new RTCIceCandidate(payload.candidate)); } catch (e) {}
+        .on('broadcast', { event: 'rtc_ice' }, async ({ payload }) => {
+          if (payload.to !== myId || callMode === 'none') return;
+          const pc = peers[payload.from];
+          if (pc && payload.candidate) {
+            try { await pc.addIceCandidate(new RTCIceCandidate(payload.candidate)); } catch (e) {}
+          }
         })
-        .on('broadcast', { event: 'voice_hangup' }, ({ payload }) => { if (payload.to === myId) hangupVoiceCall(false); })
-        .subscribe(async (status) => { if (status === 'SUBSCRIBED') await channel.track({ name: myName }); });
+        .subscribe(async (status) => {
+          if (status === 'SUBSCRIBED') await channel.track({ name: myName, inGroupCall: false });
+        });
     }
 
-    async function setupPeerConnection(targetId) {
-      const audio = document.getElementById('remoteAudio');
-      const remoteStream = new MediaStream();
-      audio.srcObject = remoteStream;
-      audio.muted = false;
-      audio.volume = 1.0;
-      audio.play().catch(() => {});
-
-      localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false });
-      pc = new RTCPeerConnection(rtcConfig);
-      localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
-      pc.ontrack = (e) => {
-        e.streams[0].getAudioTracks().forEach(t => remoteStream.addTrack(t));
-        audio.play().catch(() => {});
-        document.getElementById('callStatusText').textContent = 'متصل الآن 🔊';
-      };
-      pc.onicecandidate = (e) => { if (e.candidate && channel) channel.send({ type: 'broadcast', event: 'voice_ice', payload: { to: targetId, candidate: e.candidate } }); };
-      pc.onconnectionstatechange = () => { if (['disconnected', 'failed', 'closed'].includes(pc.connectionState)) hangupVoiceCall(false); };
-    }
-
-    async function startVoiceCall(targetId, targetName) {
-      if (!channel || !confirm(`هل تريد الاتصال صوتياً بـ (${targetName}) وفتح المايكروفون؟`)) return;
+    function primeDesktopAudio() {
       try {
-        currentPeerId = targetId; currentPeerName = targetName;
-        await setupPeerConnection(targetId);
+        const dummyCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (dummyCtx.state === 'suspended') dummyCtx.resume();
+      } catch (e) {}
+    }
+
+    async function unlockAllRemoteAudios() {
+      const audios = document.querySelectorAll('#remoteAudiosContainer audio');
+      const unlockBtn = document.getElementById('unmuteRemoteBtn');
+      let anyBlocked = false;
+      for (const audioEl of audios) {
+        try { audioEl.muted = false; audioEl.volume = 1.0; await audioEl.play(); } catch (e) { anyBlocked = true; }
+      }
+      if (unlockBtn) unlockBtn.style.display = anyBlocked ? 'inline-block' : 'none';
+    }
+
+    function attachRemoteAudio(peerId, stream) {
+      const container = document.getElementById('remoteAudiosContainer');
+      let audioEl = document.getElementById('audio_' + peerId);
+      if (!audioEl) {
+        audioEl = document.createElement('audio');
+        audioEl.id = 'audio_' + peerId;
+        audioEl.autoplay = true;
+        audioEl.playsInline = true;
+        container.appendChild(audioEl);
+      }
+      audioEl.srcObject = stream;
+      unlockAllRemoteAudios();
+    }
+
+    function removeRemoteAudio(peerId) {
+      const audioEl = document.getElementById('audio_' + peerId);
+      if (audioEl) { audioEl.srcObject = null; audioEl.remove(); }
+    }
+
+    function getOrCreatePeer(peerId) {
+      if (peers[peerId]) return peers[peerId];
+      const pc = new RTCPeerConnection(rtcConfig);
+      peers[peerId] = pc;
+      if (localStream) localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+      pc.onicecandidate = e => {
+        if (e.candidate && channel) channel.send({ type: 'broadcast', event: 'rtc_ice', payload: { to: peerId, from: myId, candidate: e.candidate } });
+      };
+      pc.ontrack = e => {
+        const stream = (e.streams && e.streams[0]) ? e.streams[0] : new MediaStream([e.track]);
+        attachRemoteAudio(peerId, stream);
+      };
+      pc.onconnectionstatechange = () => {
+        if (['disconnected', 'failed', 'closed'].includes(pc.connectionState)) {
+          closePeerConnection(peerId);
+          if (callMode === 'private' && privatePeerId === peerId) hangupVoiceCall(false);
+        }
+      };
+      return pc;
+    }
+
+    async function initiatePeerOffer(peerId, mode) {
+      if (peerId === myId) return;
+      const pc = getOrCreatePeer(peerId);
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      channel.send({ type: 'broadcast', event: mode === 'private' ? 'priv_offer' : 'rtc_offer', payload: { to: peerId, from: myId, fromName: myName, offer } });
+    }
+
+        function closePeerConnection(peerId) {
+      if (peers[peerId]) { peers[peerId].close(); delete peers[peerId]; }
+      removeRemoteAudio(peerId);
+    }
+
+    async function startPrivateCall(peerId, peerName) {
+      if (callMode !== 'none') return alert('أنهِ المكالمة الحالية أولاً.');
+      if (!channel || !confirm(`هل تريد الاتصال صوتياً بـ (${peerName}) وفتح المايكروفون؟`)) return;
+      primeDesktopAudio();
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false });
+        callMode = 'private'; privatePeerId = peerId; privatePeerName = peerName; isMuted = false;
         document.getElementById('callStatusText').textContent = 'جاري الرنين... 📞';
-        document.getElementById('callPeerName').textContent = `مع: ${targetName}`;
-        document.getElementById('activeCallBar').classList.add('show');
-        channel.send({ type: 'broadcast', event: 'voice_ring', payload: { to: targetId, from: myId, fromName: myName } });
+        updateCallBarStatus();
+        await initiatePeerOffer(peerId, 'private');
       } catch (e) { alert('يرجى السماح بصلاحية المايكروفون.'); hangupVoiceCall(false); }
     }
 
-    async function acceptVoiceCall() {
-      stopPhoneRingLoop(); document.getElementById('voiceCallModal').classList.remove('open');
+    async function acceptPrivateCall() {
+      stopPhoneRingLoop();
+      document.getElementById('privateCallModal').classList.remove('open');
+      if (!incomingPrivateOffer) return;
+      primeDesktopAudio();
       try {
-        await setupPeerConnection(currentPeerId);
-        document.getElementById('callStatusText').textContent = 'جاري الربط...';
-        document.getElementById('callPeerName').textContent = `مع: ${currentPeerName}`;
-        document.getElementById('activeCallBar').classList.add('show');
-        const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
-        channel.send({ type: 'broadcast', event: 'voice_offer', payload: { to: currentPeerId, from: myId, sdp: offer } });
-      } catch (e) { alert('تعذر فتح المايكروفون.'); rejectVoiceCall(); }
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false });
+        callMode = 'private'; privatePeerId = incomingPrivateOffer.from; privatePeerName = incomingPrivateOffer.fromName; isMuted = false;
+        const pc = getOrCreatePeer(privatePeerId);
+        await pc.setRemoteDescription(new RTCSessionDescription(incomingPrivateOffer.offer));
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        document.getElementById('callStatusText').textContent = 'متصل مكالمة خاصة 🔊';
+        updateCallBarStatus();
+        channel.send({ type: 'broadcast', event: 'priv_answer', payload: { to: privatePeerId, from: myId, answer } });
+        incomingPrivateOffer = null;
+        unlockAllRemoteAudios();
+      } catch (e) { alert('تعذر فتح المايكروفون.'); rejectPrivateCall(); }
     }
 
-    function rejectVoiceCall() {
-      stopPhoneRingLoop(); document.getElementById('voiceCallModal').classList.remove('open');
-      if (channel && currentPeerId) channel.send({ type: 'broadcast', event: 'voice_reject', payload: { to: currentPeerId, fromName: myName } });
-      currentPeerId = null; currentPeerName = '';
+    function rejectPrivateCall() {
+      stopPhoneRingLoop();
+      document.getElementById('privateCallModal').classList.remove('open');
+      if (incomingPrivateOffer && channel) channel.send({ type: 'broadcast', event: 'priv_hangup', payload: { to: incomingPrivateOffer.from, from: myId } });
+      incomingPrivateOffer = null;
+    }
+
+    async function joinGroupVoiceCall() {
+      if (callMode === 'private') return alert('أنهِ المكالمة الخاصة أولاً للانضمام للجماعية.');
+      if (callMode === 'group' || !channel) return;
+      primeDesktopAudio();
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false });
+        callMode = 'group'; isMuted = false; inCallMembers[myId] = myName;
+        await channel.track({ name: myName, inGroupCall: true });
+        channel.send({ type: 'broadcast', event: 'group_call_join', payload: { from: myId, fromName: myName } });
+        const existingCallers = Object.keys(inCallMembers).filter(uid => uid !== myId);
+        for (const uid of existingCallers) await initiatePeerOffer(uid, 'group');
+        updateMembersUI();
+        unlockAllRemoteAudios();
+      } catch (e) { alert('يرجى السماح بصلاحية المايكروفون.'); hangupVoiceCall(false); }
+    }
+
+    function acceptGroupCallInvite() {
+      stopPhoneRingLoop();
+      document.getElementById('voiceCallModal').classList.remove('open');
+      joinGroupVoiceCall();
+    }
+
+    function dismissGroupCallInvite() {
+      stopPhoneRingLoop();
+      document.getElementById('voiceCallModal').classList.remove('open');
     }
 
     function toggleMicMute() {
@@ -673,16 +924,28 @@
       document.getElementById('muteBtn').textContent = isMuted ? '🔇 مكتوم' : '🎤 مفتوح';
     }
 
-    function hangupVoiceCall(notifyPeer) {
-      stopPhoneRingLoop(); document.getElementById('voiceCallModal').classList.remove('open');
-      document.getElementById('activeCallBar').classList.remove('show');
-      if (notifyPeer && channel && currentPeerId) channel.send({ type: 'broadcast', event: 'voice_hangup', payload: { to: currentPeerId } });
+    async function hangupVoiceCall(notifyPeer = true) {
+      stopPhoneRingLoop();
+      if (callMode === 'private' && notifyPeer && privatePeerId && channel) {
+        channel.send({ type: 'broadcast', event: 'priv_hangup', payload: { to: privatePeerId, from: myId } });
+      }
+      if (callMode === 'group' && channel) {
+        if (notifyPeer) channel.send({ type: 'broadcast', event: 'group_call_leave', payload: { from: myId } });
+        await channel.track({ name: myName, inGroupCall: false });
+      }
+      Object.keys(peers).forEach(uid => closePeerConnection(uid));
       if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
-      if (pc) { pc.close(); pc = null; }
-      isMuted = false; document.getElementById('muteBtn').textContent = '🎤 مفتوح';
-      currentPeerId = null; currentPeerName = '';
+      delete inCallMembers[myId];
+      callMode = 'none'; privatePeerId = null; privatePeerName = ''; isMuted = false;
+      document.getElementById('muteBtn').textContent = '🎤 مفتوح';
+      const unlockBtn = document.getElementById('unmuteRemoteBtn');
+      if (unlockBtn) unlockBtn.style.display = 'none';
+      updateMembersUI();
     }
-  
+
+    function hangupAnyCall(notifyPeer = true) { hangupVoiceCall(notifyPeer); }
+
+
     function sendFazaa() {
       if (!navigator.geolocation) return alert('متصفحك لا يدعم GPS');
       playRingtoneOnce();
