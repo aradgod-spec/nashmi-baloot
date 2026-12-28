@@ -542,22 +542,15 @@
     let incomingPrivateOffer = null;
     let isMuted = false;
     let phoneRingTimer = null;
-        const rtcConfig = {
+       const rtcConfig = {
       iceServers: [
-        { urls: 'stun:' + 'stun.l.google.' + 'com:19302' },
+              { urls: 'stun:' + 'stun.l.google.' + 'com:19302' },
         { urls: 'stun:' + 'stun1.l.google.' + 'com:19302' },
-        {
-          urls: 'turn:' + 'openrelay.metered.' + 'ca:80',
-          username: 'openrelayproject',
-          credential: 'openrelayproject'
-        },
-        {
-          urls: 'turn:' + 'openrelay.metered.' + 'ca:443',
-          username: 'openrelayproject',
-          credential: 'openrelayproject'
-        }
+        { urls: 'stun:' + 'stun2.l.google.' + 'com:19302' },
+        { urls: 'stun:' + 'stun3.l.google.' + 'com:19302' },
+        { urls: 'stun:' + 'stun4.l.google.' + 'com:19302' } 
       ],
-      iceCandidatePoolSize: 4
+      iceCandidatePoolSize: 10
     };
 
     const membersInfo = {};
@@ -859,16 +852,23 @@
           });
         }
       };
-
       pc.ontrack = e => {
         const stream = (e.streams && e.streams[0]) ? e.streams[0] : new MediaStream([e.track]);
         attachRemoteAudio(peerId, stream);
-        document.getElementById('callStatusText').textContent = 'متصل صوتياً الآن 🔊';
+        const unlockBtn = document.getElementById('unmuteRemoteBtn');
+        if (unlockBtn) unlockBtn.style.display = 'inline-block';
       };
 
       pc.oniceconnectionstatechange = () => {
-        if (pc.iceConnectionState === 'failed') {
-          pc.restartIce();
+        const st = pc.iceConnectionState;
+        const statusEl = document.getElementById('callStatusText');
+        if (!statusEl) return;
+        if (st === 'connected' || st === 'completed') {
+          statusEl.textContent = 'الصوت متصل بنجاح 🔊';
+        } else if (st === 'checking') {
+          statusEl.textContent = 'جاري فحص الشبكة... ⏳';
+        } else if (st === 'failed' || st === 'disconnected') {
+          statusEl.textContent = 'فشل ربط الشبكة (تحتاج خادم TURN) ⚠️';
         }
       };
 
