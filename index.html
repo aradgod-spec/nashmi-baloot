@@ -542,13 +542,24 @@
     let incomingPrivateOffer = null;
     let isMuted = false;
     let phoneRingTimer = null;
-    const rtcConfig = {
+        const rtcConfig = {
       iceServers: [
         { urls: 'stun:' + 'stun.l.google.' + 'com:19302' },
         { urls: 'stun:' + 'stun1.l.google.' + 'com:19302' },
-        { urls: 'stun:' + 'stun2.l.google.' + 'com:19302' }
-      ]
+        {
+          urls: 'turn:' + 'openrelay.metered.' + 'ca:80',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        },
+        {
+          urls: 'turn:' + 'openrelay.metered.' + 'ca:443',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        }
+      ],
+      iceCandidatePoolSize: 4
     };
+
     const membersInfo = {};
 
     function playPhoneRingOnce() {
@@ -817,38 +828,67 @@
       }
       if (unlockBtn) unlockBtn.style.display = anyBlocked ? 'inline-block' : 'none';
     }
+    let sharedAudioCtx = null;
 
     function attachRemoteAudio(peerId, stream) {
-      const container = document.getElementById('remoteAudiosContainer');
       let audioEl = document.getElementById('audio_' + peerId);
       if (!audioEl) {
         audioEl = document.createElement('audio');
         audioEl.id = 'audio_' + peerId;
         audioEl.autoplay = true;
         audioEl.playsInline = true;
-        container.appendChild(audioEl);
+        document.body.appendChild(audioEl);
       }
       audioEl.srcObject = stream;
-      unlockAllRemoteAudios();
-    }
+      audioEl.muted = false;
+      audioEl.volume = 1.0;
+      audioEl.play().catch(() => {
+        const unlockBtn = document.getElementById('unmuteRemoteBtn');
+        if (unlockBtn) unlockBtn.style.display = 'inline-block';
+      });
 
-    function removeRemoteAudio(peerId) {
-      const audioEl = document.getElementById('audio_' + peerId);
-      if (audioEl) { audioEl.srcObject = null; audioEl.remove(); }
+      try {
+        if (!sharedAudioCtx) sharedAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+        const src = sharedAudioCtx.createMediaStreamSource(stream);
+        src.connect(sharedAudioCtx.destination);
+      } catch (e) {}
     }
 
     function getOrCreatePeer(peerId) {
       if (peers[peerId]) return peers[peerId];
       const pc = new RTCPeerConnection(rtcConfig);
       peers[peerId] = pc;
-      if (localStream) localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+
+      if (localStream) {
+        localStream.getAudioTracks().forEach(track => {
+          track.enabled = true;
+          pc.addTrack(track, localStream);
+        });
+      }
+
       pc.onicecandidate = e => {
-        if (e.candidate && channel) channel.send({ type: 'broadcast', event: 'rtc_ice', payload: { to: peerId, from: myId, candidate: e.candidate } });
+        if (e.candidate && channel) {
+          channel.send({
+            type: 'broadcast',
+            event: 'rtc_ice',
+            payload: { to: peerId, from: myId, candidate: e.candidate }
+          });
+        }
       };
+
       pc.ontrack = e => {
         const stream = (e.streams && e.streams[0]) ? e.streams[0] : new MediaStream([e.track]);
         attachRemoteAudio(peerId, stream);
+        document.getElementById('callStatusText').textContent = 'متصل صوتياً الآن 🔊';
       };
+
+      pc.oniceconnectionstatechange = () => {
+        if (pc.iceConnectionState === 'failed') {
+          pc.restartIce();
+        }
+      };
+
       pc.onconnectionstatechange = () => {
         if (['disconnected', 'failed', 'closed'].includes(pc.connectionState)) {
           closePeerConnection(peerId);
