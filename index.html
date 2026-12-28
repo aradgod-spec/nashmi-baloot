@@ -670,48 +670,7 @@
       });
 
       channel
-        .on('presence', { event: 'sync' }, () => {
-          const st = channel.presenceState();
-          const activeIds = Object.keys(st);
-
-          if (!activeIds.includes(myId) && activeIds.length >= MAX_GROUP_SIZE) {
-            alert('عذراً، القروب مكتمل (' + MAX_GROUP_SIZE + ' أشخاص كحد أقصى).');
-            leaveGroup();
-            return;
-          }
-
-          Object.keys(membersInfo).forEach(uid => {
-            if (!activeIds.includes(uid)) {
-              delete membersInfo[uid];
-              delete inCallMembers[uid];
-              closePeerConnection(uid);
-              if (markers[uid] && map) { map.removeLayer(markers[uid]); delete markers[uid]; }
-              if (callMode === 'private' && privatePeerId === uid) hangupVoiceCall(false);
-            }
-          });
-
-          activeIds.forEach(uid => {
-            const info = st[uid][0];
-            if (info && info.name) {
-              peerNames[uid] = info.name;
-              if (!membersInfo[uid]) membersInfo[uid] = '🟢 ' + info.name + ' (متصل)';
-              if (info.inGroupCall) inCallMembers[uid] = info.name;
-              else {
-                delete inCallMembers[uid];
-                if (callMode === 'group') closePeerConnection(uid);
-              }
-            }
-          });
-          updateMembersUI();
-        })
-        .on('presence', { event: 'leave' }, ({ key }) => {
-          delete membersInfo[key];
-          delete inCallMembers[key];
-          closePeerConnection(key);
-          if (markers[key] && map) { map.removeLayer(markers[key]); delete markers[key]; }
-          if (callMode === 'private' && privatePeerId === key) hangupVoiceCall(false);
-          updateMembersUI();
-        })
+        
         .on('broadcast', { event: 'fazaa_call' }, ({ payload }) => {
           updateMarker(payload.id, payload.name, payload.lat, payload.lng, true);
           if (payload.id !== myId) {
