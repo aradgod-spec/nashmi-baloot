@@ -670,7 +670,38 @@
       });
 
       channel
-        
+                .on('presence', { event: 'sync' }, () => {
+          const st = channel.presenceState();
+          const activeIds = Object.keys(st);
+          Object.keys(membersInfo).forEach(uid => {
+            if (uid !== myId && !activeIds.includes(uid)) {
+              delete membersInfo[uid];
+              delete inCallMembers[uid];
+              closePeerConnection(uid);
+              if (markers[uid] && map) { map.removeLayer(markers[uid]); delete markers[uid]; }
+            }
+          });
+          activeIds.forEach(uid => {
+            const entries = st[uid];
+            const info = Array.isArray(entries) ? entries.at(0) : entries;
+            if (info && info.name) {
+              peerNames[uid] = info.name;
+              membersInfo[uid] = (uid === myId ? '👤 ' : '🟢 ') + info.name + ' (متصل)';
+              if (info.inGroupCall) inCallMembers[uid] = info.name;
+              else delete inCallMembers[uid];
+            }
+          });
+          updateMembersUI();
+        })
+        .on('presence', { event: 'leave' }, ({ key }) => {
+          if (key === myId) return;
+          delete membersInfo[key];
+          delete inCallMembers[key];
+          closePeerConnection(key);
+          if (markers[key] && map) { map.removeLayer(markers[key]); delete markers[key]; }
+          updateMembersUI();
+        })
+
         .on('broadcast', { event: 'fazaa_call' }, ({ payload }) => {
           updateMarker(payload.id, payload.name, payload.lat, payload.lng, true);
           if (payload.id !== myId) {
@@ -849,11 +880,6 @@
         const src = sharedAudioCtx.createMediaStreamSource(stream);
         src.connect(sharedAudioCtx.destination);
       } catch (e) {}
-    }
-
-    function removeRemoteAudio(peerId) {
-      const audioEl = document.getElementById('audio_' + peerId);
-      if (audioEl) { audioEl.srcObject = null; audioEl.remove(); }
     }
        
     function getOrCreatePeer(peerId) {
