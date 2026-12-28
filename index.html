@@ -756,7 +756,23 @@
             await pc.setRemoteDescription(new RTCSessionDescription(payload.answer));
             await flushPendingIce(payload.from);
           }
+      })
+               .on('broadcast', { event: 'player_hello' }, ({ payload }) => {
+          if (!payload || !payload.from || payload.from === myId) return;
+          peerNames[payload.from] = payload.name || 'عضو';
+          if (!membersInfo[payload.from]) {
+            membersInfo[payload.from] = '🟢 ' + (payload.name || 'عضو') + ' (متصل)';
+          }
+          updateMembersUI();
+          if (payload.reply && channel) {
+            channel.send({
+              type: 'broadcast',
+              event: 'player_hello',
+              payload: { from: myId, name: myName, reply: false }
+            });
+          }
         })
+
         .on('broadcast', { event: 'rtc_ice' }, async ({ payload }) => {
           if (payload.to !== myId || callMode === 'none' || !payload.candidate) return;
           const pc = peers[payload.from];
@@ -767,9 +783,17 @@
             pendingIce[payload.from].push(payload.candidate);
           }
         })
-        .subscribe(async (status) => {
-          if (status === 'SUBSCRIBED') await channel.track({ name: myName, inGroupCall: false });
+                .subscribe(async (status) => {
+          if (status === 'SUBSCRIBED') {
+            await channel.track({ name: myName, inGroupCall: false });
+            channel.send({
+              type: 'broadcast',
+              event: 'player_hello',
+              payload: { from: myId, name: myName, reply: true }
+            });
+          }
         });
+
     }
     function primeDesktopAudio() {
       try {
